@@ -1,0 +1,16 @@
+## Interface: 20504
+## Title: |cff00ccffEnchantBro|r
+## Notes: Auto-invite and auto-respond to trade chat enchant requests
+## Author: Robert Battaglia
+## Version: 1.0.0
+## SavedVariablesPerCharacter: EnchantBroDB
+
+Core.lua
+TBC_Phrases.lua
+TBC_Materials.lua
+Scanner.lua
+Matcher.lua
+Actions.lua
+Tracker.lua
+WorkOrder.lua
+GUI.lua

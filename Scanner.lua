@@ -1,0 +1,191 @@
+-- EnchantBro: Enchanting profession scanner
+-- In TBC Classic, Enchanting uses the Craft API (not TradeSkill API).
+-- Cooking/Alchemy/etc use TradeSkill. We support both.
+
+local Debug = EnchantBro.Debug
+local Print = EnchantBro.Print
+
+-- Build default phrases for a new enchant from TBC_Phrases.lua
+-- If no defaults exist, extract a basic phrase from the enchant name
+local function GetDefaultPhrases(skillName)
+    -- Check TBC_Phrases.lua defaults first
+    if EnchantBro.DEFAULT_PHRASES and EnchantBro.DEFAULT_PHRASES[skillName] then
+        local copy = {}
+        for _, v in ipairs(EnchantBro.DEFAULT_PHRASES[skillName]) do
+            copy[#copy + 1] = v
+        end
+        return copy
+    end
+
+    -- Fallback: extract the part after the dash as a single phrase
+    local afterDash = skillName:match("^.-%-%s*(.+)$")
+    if afterDash then
+        local phrases = { afterDash:lower():trim() }
+        -- Add apostrophe-free variant
+        local noApostrophe = phrases[1]:gsub("'", "")
+        if noApostrophe ~= phrases[1] then
+            phrases[#phrases + 1] = noApostrophe
+        end
+        return phrases
+    end
+
+    return { skillName:lower():trim() }
+end
+
+local function AddEnchant(skillName, scanned, newCount)
+    if not skillName:find("^Enchant") then
+        return scanned, newCount
+    end
+    -- Skip enchants the user manually removed
+    if EnchantBroDB.removedEnchants and EnchantBroDB.removedEnchants[skillName] then
+        return scanned, newCount
+    end
+    if not EnchantBroDB.enchants[skillName] then
+        EnchantBroDB.enchants[skillName] = {
+            enabled = true,
+            nickname = nil,
+            phrases = GetDefaultPhrases(skillName),
+        }
+        newCount = newCount + 1
+    else
+        -- Backfill phrases if empty
+        local data = EnchantBroDB.enchants[skillName]
+        if not data.phrases or #data.phrases == 0 then
+            data.phrases = GetDefaultPhrases(skillName)
+        end
+    end
+    return scanned + 1, newCount
+end
+
+-- Try scanning via Craft API (used by Enchanting in TBC Classic)
+local function ScanCraftWindow()
+    local numCrafts = GetNumCrafts and GetNumCrafts() or 0
+    if numCrafts == 0 then return 0, 0, nil end
+
+    local craftName = GetCraftDisplaySkillLine and GetCraftDisplaySkillLine() or "Unknown"
+    Debug("Scanning Craft window: " .. tostring(craftName) .. " (" .. numCrafts .. " entries)")
+
+    local scanned, newCount = 0, 0
+    for i = 1, numCrafts do
+        local skillName, _, craftType = GetCraftInfo(i)
+        if skillName and craftType ~= "header" then
+            scanned, newCount = AddEnchant(skillName, scanned, newCount)
+        end
+    end
+    return scanned, newCount, craftName
+end
+
+-- Try scanning via TradeSkill API (used by Cooking, Alchemy, etc — fallback)
+local function ScanTradeSkillWindow()
+    local numSkills = GetNumTradeSkills and GetNumTradeSkills() or 0
+    if numSkills == 0 then return 0, 0, nil end
+
+    local tradeName = GetTradeSkillLine and GetTradeSkillLine() or "Unknown"
+    Debug("Scanning TradeSkill window: " .. tostring(tradeName) .. " (" .. numSkills .. " entries)")
+
+    local scanned, newCount = 0, 0
+    for i = 1, numSkills do
+        local skillName, skillType = GetTradeSkillInfo(i)
+        if skillName and skillType ~= "header" and skillType ~= "subheader" then
+            scanned, newCount = AddEnchant(skillName, scanned, newCount)
+        end
+    end
+    return scanned, newCount, tradeName
+end
+
+-- Main scan function: tries Craft API first, then TradeSkill API
+function EnchantBro.ScanEnchants()
+    local scanned, newCount, source = ScanCraftWindow()
+
+    if scanned == 0 then
+        scanned, newCount, source = ScanTradeSkillWindow()
+    end
+
+    if scanned == 0 and (not source or source == "Unknown" or source == nil) then
+        Print("No enchants found. Open your Enchanting window and try again.")
+        return
+    end
+
+    if scanned == 0 and source then
+        Print("No enchants found in " .. source .. ". Is this your Enchanting window?")
+        return
+    end
+
+    Print("Scanned " .. scanned .. " enchants (" .. newCount .. " new) from " .. (source or "Unknown") .. ".")
+
+    if EnchantBro.RebuildMatchCache then
+        EnchantBro.RebuildMatchCache()
+    end
+
+    if EnchantBro.RefreshGUI then
+        EnchantBro.RefreshGUI()
+    end
+end
+
+-- Manually add an enchant by name
+function EnchantBro.AddManualEnchant(name)
+    if EnchantBroDB.enchants[name] then
+        Print("'" .. name .. "' already exists.")
+        return
+    end
+
+    EnchantBroDB.enchants[name] = {
+        enabled = true,
+        nickname = nil,
+        phrases = GetDefaultPhrases(name),
+    }
+    Print("Added: " .. name)
+
+    if EnchantBro.RebuildMatchCache then
+        EnchantBro.RebuildMatchCache()
+    end
+end
+
+-- Migrate old data format: merge keywords + customPhrases -> phrases
+function EnchantBro.MigrateData()
+    if not EnchantBroDB or not EnchantBroDB.enchants then return end
+    local migrated = 0
+    for name, data in pairs(EnchantBroDB.enchants) do
+        -- Already migrated if phrases exists and no keywords
+        if data.phrases and not data.keywords and not data.customPhrases then
+            -- nothing to do
+        else
+            -- Build unified phrases list
+            local seen = {}
+            local phrases = {}
+            -- Add customPhrases first (user's manual entries take priority)
+            if data.customPhrases then
+                for _, p in ipairs(data.customPhrases) do
+                    local lower = p:lower():trim()
+                    if lower ~= "" and not seen[lower] then
+                        seen[lower] = true
+                        phrases[#phrases + 1] = lower
+                    end
+                end
+            end
+            -- Add old keywords that aren't already covered
+            if data.keywords then
+                for _, k in ipairs(data.keywords) do
+                    local lower = k:lower():trim()
+                    if lower ~= "" and not seen[lower] then
+                        seen[lower] = true
+                        phrases[#phrases + 1] = lower
+                    end
+                end
+            end
+            -- If still empty, generate defaults
+            if #phrases == 0 then
+                phrases = GetDefaultPhrases(name)
+            end
+            data.phrases = phrases
+            data.keywords = nil
+            data.customPhrases = nil
+            migrated = migrated + 1
+        end
+    end
+    if migrated > 0 then
+        Debug("Migrated " .. migrated .. " enchants to unified phrases format")
+    end
+end
+
+-- No auto-scan. Use /eb scan or the Scan button in the GUI.
