@@ -1054,6 +1054,13 @@ local function BuildDashboardTab(container)
 			editBtn:SetPoint("LEFT", row, "RIGHT", 5, 0)
 			elements[#elements + 1] = editBtn
 
+			-- Delete button
+			local delBtn = CreateButton(scrollContent, "Del", 30, 15, function()
+				EnchantBro.ShowDeleteCompletionPopup(idx)
+			end)
+			delBtn:SetPoint("LEFT", editBtn, "RIGHT", 3, 0)
+			elements[#elements + 1] = delBtn
+
 			yOffset = yOffset - 16
 		end
 
@@ -1930,6 +1937,94 @@ function EnchantBro.ShowTipEditPopup(index)
 	end
 
 	tipPopup:Show()
+end
+
+-- ============================================================================
+-- Delete Completion Confirmation Popup
+-- ============================================================================
+local deletePopup = nil
+
+function EnchantBro.ShowDeleteCompletionPopup(index)
+	local completions = EnchantBroDB.completions
+	if not completions or not completions[index] then return end
+	local entry = completions[index]
+	local FormatMoney = EnchantBro.FormatMoney or function(c) return c .. "c" end
+
+	if not deletePopup then
+		local f = CreateFrame("Frame", "EnchantBroDeletePopup", UIParent, "BasicFrameTemplateWithInset")
+		f:SetSize(300, 120)
+		f:SetPoint("CENTER")
+		f:SetMovable(true)
+		f:EnableMouse(true)
+		f:RegisterForDrag("LeftButton")
+		f:SetScript("OnDragStart", f.StartMoving)
+		f:SetScript("OnDragStop", f.StopMovingOrSizing)
+		f:SetFrameStrata("FULLSCREEN_DIALOG")
+		table.insert(UISpecialFrames, "EnchantBroDeletePopup")
+
+		f.TitleText:SetText("|cffff4444Delete Completion|r")
+
+		f.info = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		f.info:SetPoint("TOPLEFT", 15, -30)
+		f.info:SetPoint("RIGHT", f, "RIGHT", -15, 0)
+		f.info:SetJustifyH("LEFT")
+		f.info:SetWordWrap(true)
+
+		local deleteBtn = CreateButton(f, "Delete", 60, 22, function()
+			if f.onDelete then f.onDelete() end
+		end)
+		deleteBtn:SetPoint("BOTTOMRIGHT", -15, 10)
+
+		local cancelBtn = CreateButton(f, "Cancel", 60, 22, function()
+			f:Hide()
+		end)
+		cancelBtn:SetPoint("RIGHT", deleteBtn, "LEFT", -5, 0)
+
+		f:SetScript("OnKeyDown", function(self, key)
+			if key == "ESCAPE" then
+				self:SetPropagateKeyboardInput(false)
+				self:Hide()
+			else
+				self:SetPropagateKeyboardInput(true)
+			end
+		end)
+
+		deletePopup = f
+	end
+
+	local displayName = entry.enchant:match("^.-%-%s*(.+)$") or entry.enchant
+	local tipStr = (entry.tip or 0) > 0 and (" - " .. FormatMoney(entry.tip)) or ""
+	deletePopup.info:SetText(
+		"Are you sure you want to delete this completion?\n\n"
+			.. "|cffffcc00" .. (entry.target or "?") .. "|r  "
+			.. displayName .. tipStr
+	)
+
+	deletePopup.onDelete = function()
+		local tip = entry.tip or 0
+		-- Subtract from totalTips
+		EnchantBroDB.totalTips = math.max(0, (EnchantBroDB.totalTips or 0) - tip)
+		-- Subtract from per-enchant tip aggregates
+		if EnchantBroDB.tipsByEnchant then
+			local names = entry.enchants or { entry.enchant }
+			local tipPer = tip / #names
+			for _, name in ipairs(names) do
+				local agg = EnchantBroDB.tipsByEnchant[name]
+				if agg then
+					agg.total = math.max(0, agg.total - tipPer)
+					agg.count = math.max(0, agg.count - 1)
+				end
+			end
+		end
+		table.remove(completions, index)
+		EnchantBro.Print("|cffff4444Deleted:|r " .. displayName .. " for " .. (entry.target or "?"))
+		deletePopup:Hide()
+		if EnchantBro.RefreshGUI then
+			EnchantBro.RefreshGUI()
+		end
+	end
+
+	deletePopup:Show()
 end
 
 -- ============================================================================
