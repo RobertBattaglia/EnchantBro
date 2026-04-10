@@ -1439,9 +1439,10 @@ local function BuildLogTab(container)
 		wipe(logRows)
 
 		local yOffset = 0
+		local btnColWidth = 50  -- space reserved for buttons on the right
 		for i, entry in ipairs(EnchantBroDB.matchLog) do
 			local row = CreateFrame("Frame", nil, scrollContent)
-			row:SetSize(510, 42)
+			row:SetWidth(510)
 			row:SetPoint("TOPLEFT", 0, yOffset)
 
 			local bg = row:CreateTexture(nil, "BACKGROUND")
@@ -1450,6 +1451,9 @@ local function BuildLogTab(container)
 
 			local header = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 			header:SetPoint("TOPLEFT", 5, -2)
+			header:SetPoint("RIGHT", row, "RIGHT", -btnColWidth, 0)
+			header:SetJustifyH("LEFT")
+			header:SetWordWrap(true)
 			local timeStr = date("%H:%M:%S", entry.time)
 			local flagStr = entry.flagged and " |cffff0000[FP]|r" or ""
 			header:SetText(
@@ -1463,11 +1467,28 @@ local function BuildLogTab(container)
 			)
 
 			local msgText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-			msgText:SetPoint("TOPLEFT", 5, -16)
-			msgText:SetPoint("RIGHT", row, "RIGHT", -45, 0)
+			msgText:SetPoint("TOPLEFT", 5, -(2 + header:GetHeight() + 2))
+			msgText:SetPoint("RIGHT", row, "RIGHT", -btnColWidth, 0)
 			msgText:SetJustifyH("LEFT")
 			msgText:SetText("|cffaaaaaa" .. (entry.message or "") .. "|r")
 			msgText:SetWordWrap(true)
+
+			-- Size row to fit content
+			local rowHeight = 2 + header:GetHeight() + 2 + msgText:GetHeight() + 4
+			row:SetHeight(math.max(42, rowHeight))
+
+			-- Buttons in the right column
+			if not entry.flagged then
+				local fpBtn = CreateButton(row, "FP", 35, 20, function()
+					EnchantBro.FlagFalsePositive(i)
+				end)
+				fpBtn:SetPoint("TOPRIGHT", -5, -2)
+			else
+				local undoBtn = CreateButton(row, "Undo", 40, 20, function()
+					EnchantBro.UndoFalsePositive(i)
+				end)
+				undoBtn:SetPoint("TOPRIGHT", -5, -2)
+			end
 
 			-- Copy button: shows a popup with the message text highlighted for Ctrl+C
 			local copyBtn = CreateButton(row, "Copy", 40, 20, function()
@@ -1515,19 +1536,7 @@ local function BuildLogTab(container)
 					EnchantBroCopyDialog = nil
 				end)
 			end)
-			copyBtn:SetPoint("TOPRIGHT", -100, -20)
-
-			if not entry.flagged then
-				local fpBtn = CreateButton(row, "FP", 35, 20, function()
-					EnchantBro.FlagFalsePositive(i)
-				end)
-				fpBtn:SetPoint("TOPRIGHT", -100, -2)
-			else
-				local undoBtn = CreateButton(row, "Undo", 40, 20, function()
-					EnchantBro.UndoFalsePositive(i)
-				end)
-				undoBtn:SetPoint("TOPRIGHT", -100, -2)
-			end
+			copyBtn:SetPoint("TOPRIGHT", -5, -22)
 
 			table.insert(logRows, row)
 			yOffset = yOffset - (row:GetHeight() + 2)
