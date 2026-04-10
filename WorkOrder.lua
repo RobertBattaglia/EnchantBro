@@ -374,27 +374,19 @@ end
 -- ============================================================================
 
 function EnchantBro.OnWorkOrderSpellCast(enchantName)
-    if not enchantName then return end
+    -- Only auto-complete when we know the specific enchant (via Cast button).
+    -- In TBC Classic, tradeskill casts report as "Enchanting" — too ambiguous
+    -- to safely mark work orders, and risks polluting completion data.
+    if not enchantName or enchantName == "Enchanting" then return end
 
     -- If a trade window is open, only attribute to the trade target
     local target = EnchantBro.GetTradeTarget and EnchantBro.GetTradeTarget()
-    if target and workOrders[target] then
-        if enchantName == "Enchanting" then
-            -- TBC Classic: can't determine which enchant, mark next uncompleted
-            for _, e in ipairs(workOrders[target].enchants) do
-                if not e.completed then
-                    EnchantBro.MarkEnchantCompleted(target, e.name)
-                    return
-                end
-            end
-        else
+    if target then
+        if workOrders[target] then
             EnchantBro.MarkEnchantCompleted(target, enchantName)
         end
         return  -- don't fall through to other work orders during a trade
     end
-
-    -- Can't determine specific enchant from "Enchanting" outside of trade
-    if enchantName == "Enchanting" then return end
 
     -- No trade open: find single work order with this enchant uncompleted
     local found, foundName = nil, nil
