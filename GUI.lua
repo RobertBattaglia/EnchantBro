@@ -2032,15 +2032,28 @@ end
 -- ============================================================================
 local function CreateMainFrame()
 	local f = CreateFrame("Frame", "EnchantBroGUI", UIParent, "BasicFrameTemplateWithInset")
-	f:SetSize(600, 550)
-	f:SetPoint("CENTER")
+	local saved = EnchantBroDB.guiLayout
+	f:SetSize(saved and saved.width or 600, saved and saved.height or 550)
+	if saved and saved.point then
+		f:SetPoint(saved.point, UIParent, saved.relPoint, saved.x, saved.y)
+	else
+		f:SetPoint("CENTER")
+	end
 	f:SetMovable(true)
 	f:SetResizable(true)
 	f:SetResizeBounds(450, 350, 900, 800)
 	f:EnableMouse(true)
 	f:RegisterForDrag("LeftButton")
 	f:SetScript("OnDragStart", f.StartMoving)
-	f:SetScript("OnDragStop", f.StopMovingOrSizing)
+	f:SetScript("OnDragStop", function()
+		f:StopMovingOrSizing()
+		local point, _, relPoint, x, y = f:GetPoint(1)
+		EnchantBroDB.guiLayout = EnchantBroDB.guiLayout or {}
+		EnchantBroDB.guiLayout.point = point
+		EnchantBroDB.guiLayout.relPoint = relPoint
+		EnchantBroDB.guiLayout.x = x
+		EnchantBroDB.guiLayout.y = y
+	end)
 	f:SetFrameStrata("DIALOG")
 
 	-- Resize grip in bottom-right corner
@@ -2055,6 +2068,10 @@ local function CreateMainFrame()
 	end)
 	resizeBtn:SetScript("OnMouseUp", function()
 		f:StopMovingOrSizing()
+		local w, h = f:GetSize()
+		EnchantBroDB.guiLayout = EnchantBroDB.guiLayout or {}
+		EnchantBroDB.guiLayout.width = w
+		EnchantBroDB.guiLayout.height = h
 	end)
 
 	-- Title
