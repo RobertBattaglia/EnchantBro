@@ -105,14 +105,12 @@ local ENCHANT_SPELL_IDS = {
     ["Enchant Ring - Striking"]             = 27920,
 }
 
--- Get a clickable enchant link (yellow, like tradeskill window links)
+-- Get a clickable enchant link via the game client API
 local function GetEnchantLink(enchantName)
     local spellId = ENCHANT_SPELL_IDS[enchantName]
     if spellId then
-        local name = GetSpellInfo(spellId)
-        if name then
-            return "|cffffd000|Henchant:" .. spellId .. "|h[" .. name .. "]|h|r"
-        end
+        local link = GetSpellLink(spellId)
+        if link then return link end
     end
     return enchantName
 end
@@ -376,17 +374,27 @@ end
 -- ============================================================================
 
 function EnchantBro.OnWorkOrderSpellCast(enchantName)
-    -- Can't determine specific enchant from "Enchanting" alone
-    if not enchantName or enchantName == "Enchanting" then return end
+    if not enchantName then return end
 
     -- If a trade window is open, only attribute to the trade target
     local target = EnchantBro.GetTradeTarget and EnchantBro.GetTradeTarget()
-    if target then
-        if workOrders[target] then
+    if target and workOrders[target] then
+        if enchantName == "Enchanting" then
+            -- TBC Classic: can't determine which enchant, mark next uncompleted
+            for _, e in ipairs(workOrders[target].enchants) do
+                if not e.completed then
+                    EnchantBro.MarkEnchantCompleted(target, e.name)
+                    return
+                end
+            end
+        else
             EnchantBro.MarkEnchantCompleted(target, enchantName)
         end
         return  -- don't fall through to other work orders during a trade
     end
+
+    -- Can't determine specific enchant from "Enchanting" outside of trade
+    if enchantName == "Enchanting" then return end
 
     -- No trade open: find single work order with this enchant uncompleted
     local found, foundName = nil, nil

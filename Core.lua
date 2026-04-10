@@ -2,7 +2,7 @@
 local addonName = "EnchantBro"
 
 EnchantBro = {}
-EnchantBro.version = "1.0.34"
+EnchantBro.version = "1.0.35"
 EnchantBro.MAX_COMPLETIONS = 5000
 
 -- Defaults
