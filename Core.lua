@@ -2,7 +2,7 @@
 local addonName = "EnchantBro"
 
 EnchantBro = {}
-EnchantBro.version = "1.0.30"
+EnchantBro.version = "1.0.31"
 EnchantBro.MAX_COMPLETIONS = 5000
 
 -- Defaults
@@ -195,9 +195,10 @@ frame:SetScript("OnEvent", function(self, event, ...)
         if EnchantBro.MigrateData then
             EnchantBro.MigrateData()
         end
-        -- Backfill tipsByEnchant from historical completions if empty
-        if EnchantBroDB.tipsByEnchant and next(EnchantBroDB.tipsByEnchant) == nil
+        -- One-time: rebuild tipsByEnchant from all historical completions
+        if not EnchantBroDB.tipsByEnchantBackfilled
             and EnchantBroDB.completions and #EnchantBroDB.completions > 0 then
+            EnchantBroDB.tipsByEnchant = {}
             for _, c in ipairs(EnchantBroDB.completions) do
                 local names = c.enchants or { c.enchant }
                 local tipPer = (c.tip or 0) / #names
@@ -209,7 +210,8 @@ frame:SetScript("OnEvent", function(self, event, ...)
                     EnchantBroDB.tipsByEnchant[name].count = EnchantBroDB.tipsByEnchant[name].count + 1
                 end
             end
-            Debug("Backfilled tipsByEnchant from " .. #EnchantBroDB.completions .. " completions")
+            EnchantBroDB.tipsByEnchantBackfilled = true
+            Debug("Rebuilt tipsByEnchant from " .. #EnchantBroDB.completions .. " completions")
         end
         -- Build match cache from saved enchants
         if EnchantBro.RebuildMatchCache then
