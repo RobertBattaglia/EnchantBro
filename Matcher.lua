@@ -27,11 +27,111 @@ local genericPhraseList = {}    -- array of generic enchanter request phrases
 local genericPhraseListLen = 0
 local whisperPhraseSet = {}     -- hash set of whisper invite triggers
 
+-- Fuzzy matching: configurable min length and max edit distance
+local strsub = string.sub
+local strbyte = string.byte
+local strlen = string.len
+
+local function GetFuzzyMinLen()
+    return EnchantBroDB and EnchantBroDB.fuzzyMinLen or 5
+end
+
+local function GetFuzzyMaxDist()
+    return EnchantBroDB and EnchantBroDB.fuzzyMaxDist or 1
+end
+
+-- Damerau-Levenshtein distance with early exit at maxDist
+-- Counts transpositions (adjacent char swaps) as a single edit
+local function EditDistance(a, b, maxDist)
+    local lenA, lenB = strlen(a), strlen(b)
+    if math.abs(lenA - lenB) > maxDist then return maxDist + 1 end
+
+    -- Fast path for maxDist == 1 (substitution, insertion, deletion, transposition)
+    if maxDist == 1 then
+        if lenA == lenB then
+            -- Check for single substitution or single transposition
+            local firstDiff = nil
+            for i = 1, lenA do
+                if strbyte(a, i) ~= strbyte(b, i) then
+                    if not firstDiff then
+                        firstDiff = i
+                    elseif firstDiff == i - 1 then
+                        -- Check transposition: ab -> ba
+                        if strbyte(a, firstDiff) == strbyte(b, i)
+                            and strbyte(a, i) == strbyte(b, firstDiff) then
+                            -- Verify rest matches
+                            for k = i + 1, lenA do
+                                if strbyte(a, k) ~= strbyte(b, k) then return 2 end
+                            end
+                            return 1
+                        end
+                        return 2
+                    else
+                        return 2  -- two non-adjacent differences
+                    end
+                end
+            end
+            return firstDiff and 1 or 0
+        elseif math.abs(lenA - lenB) == 1 then
+            local long, short = a, b
+            if lenA < lenB then long, short = b, a end
+            local longLen, shortLen = strlen(long), strlen(short)
+            local j = 1
+            local skipped = false
+            for i = 1, longLen do
+                if j <= shortLen and strbyte(long, i) == strbyte(short, j) then
+                    j = j + 1
+                elseif skipped then
+                    return 2
+                else
+                    skipped = true
+                end
+            end
+            return 1
+        end
+    end
+
+    -- General Damerau-Levenshtein for maxDist >= 2
+    local prev2 = {}  -- row i-2
+    local prev = {}   -- row i-1
+    local curr = {}
+    for j = 0, lenB do prev[j] = j end
+    -- Initialize prev2 for transposition check on i==2
+    for j = 0, lenB do prev2[j] = j + 1 end
+    for i = 1, lenA do
+        curr[0] = i
+        local minVal = curr[0]
+        for j = 1, lenB do
+            local cost = (strbyte(a, i) == strbyte(b, j)) and 0 or 1
+            curr[j] = math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)
+            -- Transposition
+            if i > 1 and j > 1
+                and strbyte(a, i) == strbyte(b, j - 1)
+                and strbyte(a, i - 1) == strbyte(b, j) then
+                curr[j] = math.min(curr[j], prev2[j - 2] + cost)
+            end
+            if curr[j] < minVal then minVal = curr[j] end
+        end
+        if minVal > maxDist then return maxDist + 1 end
+        prev2, prev, curr = prev, curr, prev2
+    end
+    return prev[lenB]
+end
+
+-- Check if two words are within the configured fuzzy distance
+local function IsWithinFuzzyDist(a, b)
+    local maxDist = GetFuzzyMaxDist()
+    if maxDist == 0 then return false end
+    return EditDistance(a, b, maxDist) <= maxDist
+end
+
 -- Cached at login
 local myName = nil
 local recentInvites = {}        -- local table, not on EnchantBro global
 local recentMatches = {}        -- sender -> timestamp, dedup across channels (60s)
-local MATCH_COOLDOWN = 60
+local function GetMatchCooldown()
+    return EnchantBroDB and EnchantBroDB.respondCooldown or 60
+end
 local DoInvite = nil            -- resolved invite function, cached once
 
 local function BuildIndicatorLookup(list)
@@ -168,12 +268,22 @@ function EnchantBro.MatchMessage(msgLower, rawMessage)
     local isGeneric = false
     local genericKeyword = nil
 
-    -- Pre-filter: check if ANY word in the message exists in ANY phrase
+    -- Pre-filter: check if ANY word in the message exists in ANY phrase (exact or fuzzy)
     local mayMatch = false
     for word in strgmatch(msgLower, "%S+") do
         if phraseWordSet[word] then
             mayMatch = true
             break
+        end
+        -- Fuzzy: try edit-distance-1 against phrase words (only for words >= 5 chars)
+        if strlen(word) >= GetFuzzyMinLen() then
+            for pw in pairs(phraseWordSet) do
+                if strlen(pw) >= GetFuzzyMinLen() and IsWithinFuzzyDist(word, pw) then
+                    mayMatch = true
+                    break
+                end
+            end
+            if mayMatch then break end
         end
     end
 
@@ -187,9 +297,20 @@ function EnchantBro.MatchMessage(msgLower, rawMessage)
         -- Full substring matching, collect ALL matches deduped by enchantName
         for i = 1, matchCacheLen do
             local entry = matchCache[i]
-            if not seen[entry.enchantName] and strfind(searchMsg, entry.keyword, 1, true) then
-                seen[entry.enchantName] = true
-                matches[#matches + 1] = { enchantName = entry.enchantName, keyword = entry.keyword }
+            if not seen[entry.enchantName] then
+                if strfind(searchMsg, entry.keyword, 1, true) then
+                    seen[entry.enchantName] = true
+                    matches[#matches + 1] = { enchantName = entry.enchantName, keyword = entry.keyword }
+                elseif strlen(entry.keyword) >= GetFuzzyMinLen() and not strfind(entry.keyword, " ", 1, true) then
+                    -- Fuzzy: single-word keywords only, compare per-word
+                    for word in strgmatch(searchMsg, "%S+") do
+                        if strlen(word) >= GetFuzzyMinLen() and IsWithinFuzzyDist(word, entry.keyword) then
+                            seen[entry.enchantName] = true
+                            matches[#matches + 1] = { enchantName = entry.enchantName, keyword = entry.keyword }
+                            break
+                        end
+                    end
+                end
             end
         end
     end
@@ -220,7 +341,7 @@ EnchantBro.HasNegative = HasNegative
 function EnchantBro.GetRecentMatch(playerName)
     local data = recentMatches[playerName]
     if not data then return nil end
-    if type(data) == "table" and (GetTime() - data.time) < MATCH_COOLDOWN then
+    if type(data) == "table" and (GetTime() - data.time) < GetMatchCooldown() then
         return data.enchants
     end
     return nil
@@ -383,9 +504,17 @@ function EnchantBro.RegisterChatEvents()
             return
         end
 
-        -- For channel messages, only process Trade chat
+        -- Filter by channel/event type
         if event == "CHAT_MSG_CHANNEL" then
-            if not channelName or not strfind(channelName, "Trade", 1, true) then return end
+            if not channelName then return end
+            local allowed = strfind(channelName, "Trade", 1, true)
+                or (db.scanGeneral and strfind(channelName, "General", 1, true))
+                or (db.scanLFG and strfind(channelName, "LookingForGroup", 1, true))
+            if not allowed then return end
+        elseif event == "CHAT_MSG_SAY" then
+            if not db.scanSay then return end
+        elseif event == "CHAT_MSG_YELL" then
+            if not db.scanYell then return end
         end
 
         -- Permanently ignored players
@@ -396,7 +525,7 @@ function EnchantBro.RegisterChatEvents()
         local recentData = recentMatches[senderBase]
         if recentData then
             local matchTime = type(recentData) == "table" and recentData.time or recentData
-            if (now - matchTime) < MATCH_COOLDOWN then
+            if (now - matchTime) < GetMatchCooldown() then
                 return
             end
         end
@@ -458,11 +587,15 @@ function EnchantBro.RegisterChatEvents()
                     EnchantBro.OnRespond(sender, matchedEnchant)
                 end
             end
-            -- Create work order with all matched enchants
-            if EnchantBro.CreateWorkOrder and #matches > 0 then
-                local names = {}
-                for _, m in ipairs(matches) do names[#names + 1] = m.enchantName end
-                EnchantBro.CreateWorkOrder(senderBase, names, "match")
+            -- Create work order with all matched enchants (or empty for generic)
+            if EnchantBro.CreateWorkOrder then
+                if #matches > 0 then
+                    local names = {}
+                    for _, m in ipairs(matches) do names[#names + 1] = m.enchantName end
+                    EnchantBro.CreateWorkOrder(senderBase, names, "match")
+                elseif isGeneric then
+                    EnchantBro.CreateWorkOrder(senderBase, {}, "generic")
+                end
             end
             if EnchantBro.RefreshGUI then
                 EnchantBro.RefreshGUI()
@@ -473,7 +606,7 @@ function EnchantBro.RegisterChatEvents()
     -- Expose caches for GUI and cleanup
     EnchantBro._recentInvites = recentInvites
     EnchantBro._recentMatches = recentMatches
-    EnchantBro.MATCH_COOLDOWN = MATCH_COOLDOWN
+    EnchantBro.GetMatchCooldown = GetMatchCooldown
 
     Debug("Chat events registered (speed-optimized)")
 end

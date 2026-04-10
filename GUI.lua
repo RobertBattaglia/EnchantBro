@@ -414,6 +414,47 @@ local function BuildSettingsTab(container)
 	respondToggle:SetChecked(EnchantBroDB.autoRespond)
 	yPos = yPos - 32
 
+	-- Channel scanning toggles
+	local channelLabel = sc:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	channelLabel:SetPoint("TOPLEFT", 5, yPos)
+	channelLabel:SetText("Scan Channels:")
+	local channelHint = sc:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	channelHint:SetPoint("LEFT", channelLabel, "RIGHT", 6, 0)
+	channelHint:SetText("|cff888888(Trade is always on)|r")
+	yPos = yPos - 20
+
+	local channelDefs = {
+		{ key = "scanGeneral", label = "General", tip = "Scan General chat" },
+		{ key = "scanLFG", label = "LFG", tip = "Scan LookingForGroup channel" },
+		{ key = "scanSay", label = "Say", tip = "Scan /say messages" },
+		{ key = "scanYell", label = "Yell", tip = "Scan /yell messages" },
+	}
+	local channelToggles = {}
+	local chanX = 5
+	for _, def in ipairs(channelDefs) do
+		local toggle = CreateCheckbox(sc, def.label, def.tip, function(self, checked)
+			EnchantBroDB[def.key] = checked
+		end)
+		toggle:SetPoint("TOPLEFT", chanX, yPos)
+		toggle:SetChecked(EnchantBroDB[def.key])
+		channelToggles[def.key] = toggle
+		chanX = chanX + 130
+	end
+	yPos = yPos - 32
+
+	-- Auto-mark party members toggle
+	local markToggle = CreateCheckbox(
+		sc,
+		"Auto-Mark Party Members",
+		"Automatically assign raid target icons to party members",
+		function(self, checked)
+			EnchantBroDB.autoMark = checked
+		end
+	)
+	markToggle:SetPoint("TOPLEFT", 5, yPos)
+	markToggle:SetChecked(EnchantBroDB.autoMark)
+	yPos = yPos - 32
+
 	-- Response template
 	local templateLabel = sc:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	templateLabel:SetPoint("TOPLEFT", 5, yPos)
@@ -422,16 +463,14 @@ local function BuildSettingsTab(container)
 
 	local templateHint = sc:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	templateHint:SetPoint("TOPLEFT", 5, yPos)
-	templateHint:SetText(
-		"|cff888888Variables: %enchant% (full name), %nickname% (your nickname), %player% (their name)|r"
-	)
+	templateHint:SetText("|cff888888Variables: %enchant% %nickname% %player%  |  Separate with ; for random variety|r")
 	yPos = yPos - 16
 
 	local templateBox = CreateFrame("EditBox", nil, sc, "InputBoxTemplate")
 	templateBox:SetSize(520, 20)
 	templateBox:SetPoint("TOPLEFT", 10, yPos)
 	templateBox:SetAutoFocus(false)
-	templateBox:SetMaxLetters(250)
+	templateBox:SetMaxLetters(500)
 	templateBox:SetText(EnchantBroDB.responseTemplate or "")
 	templateBox:SetScript("OnEnterPressed", function(self)
 		self:ClearFocus()
@@ -450,10 +489,19 @@ local function BuildSettingsTab(container)
 	previewText:SetPoint("LEFT", previewLabel, "RIGHT", 2, 0)
 	previewText:SetJustifyH("LEFT")
 	local function UpdatePreview()
-		local tmpl = templateBox:GetText() or ""
+		local raw = templateBox:GetText() or ""
+		local templates = {}
+		for part in raw:gmatch("[^;]+") do
+			part = part:match("^%s*(.-)%s*$")
+			if part ~= "" then
+				templates[#templates + 1] = part
+			end
+		end
+		local tmpl = templates[math.random(math.max(1, #templates))] or raw
 		local preview =
 			tmpl:gsub("%%enchant%%", "Mongoose"):gsub("%%nickname%%", "goose"):gsub("%%player%%", "Playername")
-		previewText:SetText("|cff00ff00" .. preview .. "|r")
+		local countStr = #templates > 1 and (" |cff888888(" .. #templates .. " variants)|r") or ""
+		previewText:SetText("|cff00ff00" .. preview .. "|r" .. countStr)
 	end
 	templateBox:SetScript("OnTextChanged", function(self, userInput)
 		EnchantBroDB.responseTemplate = self:GetText()
@@ -496,6 +544,71 @@ local function BuildSettingsTab(container)
 	maxSlider:SetScript("OnValueChanged", function(self, value)
 		EnchantBroDB.respondDelayMax = value
 		self.Text:SetText(string.format("Max: %.1fs", value))
+	end)
+	yPos = yPos - 45
+
+	-- Per-player cooldown slider
+	local cooldownLabel = sc:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	cooldownLabel:SetPoint("TOPLEFT", 5, yPos)
+	cooldownLabel:SetText("Per-Player Cooldown:")
+	local cooldownHint = sc:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	cooldownHint:SetPoint("LEFT", cooldownLabel, "RIGHT", 6, 0)
+	cooldownHint:SetText("|cff888888(how long before responding to the same player again)|r")
+	yPos = yPos - 22
+
+	local cooldownSlider = CreateFrame("Slider", nil, sc, "OptionsSliderTemplate")
+	cooldownSlider:SetSize(200, 17)
+	cooldownSlider:SetPoint("TOPLEFT", 10, yPos)
+	cooldownSlider:SetMinMaxValues(10, 300)
+	cooldownSlider:SetValueStep(5)
+	cooldownSlider:SetObeyStepOnDrag(true)
+	cooldownSlider:SetValue(EnchantBroDB.respondCooldown or 60)
+	cooldownSlider.Low:SetText("10s")
+	cooldownSlider.High:SetText("5m")
+	cooldownSlider.Text:SetText(string.format("Cooldown: %ds", EnchantBroDB.respondCooldown or 60))
+	cooldownSlider:SetScript("OnValueChanged", function(self, value)
+		EnchantBroDB.respondCooldown = value
+		self.Text:SetText(string.format("Cooldown: %ds", value))
+	end)
+	yPos = yPos - 45
+
+	-- Fuzzy matching controls
+	local fuzzyLabel = sc:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	fuzzyLabel:SetPoint("TOPLEFT", 5, yPos)
+	fuzzyLabel:SetText("Fuzzy Matching:")
+	local fuzzyHint = sc:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	fuzzyHint:SetPoint("LEFT", fuzzyLabel, "RIGHT", 6, 0)
+	fuzzyHint:SetText("|cff888888(catches typos — set distance to 0 to disable)|r")
+	yPos = yPos - 22
+
+	local fuzzyMinSlider = CreateFrame("Slider", nil, sc, "OptionsSliderTemplate")
+	fuzzyMinSlider:SetSize(200, 17)
+	fuzzyMinSlider:SetPoint("TOPLEFT", 10, yPos)
+	fuzzyMinSlider:SetMinMaxValues(3, 10)
+	fuzzyMinSlider:SetValueStep(1)
+	fuzzyMinSlider:SetObeyStepOnDrag(true)
+	fuzzyMinSlider:SetValue(EnchantBroDB.fuzzyMinLen or 5)
+	fuzzyMinSlider.Low:SetText("3")
+	fuzzyMinSlider.High:SetText("10")
+	fuzzyMinSlider.Text:SetText(string.format("Min Length: %d", EnchantBroDB.fuzzyMinLen or 5))
+	fuzzyMinSlider:SetScript("OnValueChanged", function(self, value)
+		EnchantBroDB.fuzzyMinLen = value
+		self.Text:SetText(string.format("Min Length: %d", value))
+	end)
+
+	local fuzzyDistSlider = CreateFrame("Slider", nil, sc, "OptionsSliderTemplate")
+	fuzzyDistSlider:SetSize(200, 17)
+	fuzzyDistSlider:SetPoint("LEFT", fuzzyMinSlider, "RIGHT", 40, 0)
+	fuzzyDistSlider:SetMinMaxValues(0, 3)
+	fuzzyDistSlider:SetValueStep(1)
+	fuzzyDistSlider:SetObeyStepOnDrag(true)
+	fuzzyDistSlider:SetValue(EnchantBroDB.fuzzyMaxDist or 1)
+	fuzzyDistSlider.Low:SetText("0")
+	fuzzyDistSlider.High:SetText("3")
+	fuzzyDistSlider.Text:SetText(string.format("Max Distance: %d", EnchantBroDB.fuzzyMaxDist or 1))
+	fuzzyDistSlider:SetScript("OnValueChanged", function(self, value)
+		EnchantBroDB.fuzzyMaxDist = value
+		self.Text:SetText(string.format("Max Distance: %d", value))
 	end)
 	yPos = yPos - 45
 
@@ -679,9 +792,15 @@ local function BuildSettingsTab(container)
 		masterToggle:SetChecked(EnchantBroDB.enabled)
 		inviteToggle:SetChecked(EnchantBroDB.autoInvite)
 		respondToggle:SetChecked(EnchantBroDB.autoRespond)
+		for key, toggle in pairs(channelToggles) do
+			toggle:SetChecked(EnchantBroDB[key])
+		end
+		markToggle:SetChecked(EnchantBroDB.autoMark)
 		templateBox:SetText(EnchantBroDB.responseTemplate or "")
 		minSlider:SetValue(EnchantBroDB.respondDelayMin or 2.0)
 		maxSlider:SetValue(EnchantBroDB.respondDelayMax or 5.0)
+		fuzzyMinSlider:SetValue(EnchantBroDB.fuzzyMinLen or 5)
+		fuzzyDistSlider:SetValue(EnchantBroDB.fuzzyMaxDist or 1)
 		posBox:SetText(table.concat(EnchantBroDB.positiveIndicators, ", "))
 		negBox:SetText(table.concat(EnchantBroDB.negativeIndicators, ", "))
 		genericToggle:SetChecked(EnchantBroDB.genericEnabled)
@@ -809,13 +928,13 @@ local function BuildDashboardTab(container)
 		local oneHour = 3600
 		local oneDay = 86400
 		local oneWeek = 604800
-		local tips1h, tips24h, tips7d, tipsAll = 0, 0, 0, 0
+		local tips1h, tips24h, tips7d = 0, 0, 0
 		local count1h, count24h, count7d, countAll = 0, 0, 0, 0
+		local tipsAll = EnchantBroDB.totalTips or 0
 
 		for _, entry in ipairs(completions) do
 			local tip = entry.tip or 0
 			local age = now - (entry.time or 0)
-			tipsAll = tipsAll + tip
 			countAll = countAll + 1
 			if age <= oneWeek then
 				tips7d = tips7d + tip
@@ -861,8 +980,8 @@ local function BuildDashboardTab(container)
 		local periods = {
 			{ label = "Last hour", tips = tips1h, count = count1h },
 			{ label = "Last 24h", tips = tips24h, count = count24h },
-			{ label = "Last 7 days", tips = tips7d, count = count7d },
-			{ label = "All time", tips = tipsAll, count = countAll },
+			{ label = "Last 7 days", tips = tips7d, count = count7d, maxCount = EnchantBro.MAX_COMPLETIONS },
+			{ label = "All time", tips = tipsAll, hideCount = true },
 		}
 
 		for _, p in ipairs(periods) do
@@ -881,11 +1000,17 @@ local function BuildDashboardTab(container)
 
 			local cnt = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 			cnt:SetPoint("LEFT", 250, 0)
-			cnt:SetText("|cffaaaaaa(" .. p.count .. " enchants)|r")
+			if not p.hideCount then
+				local countText = p.count .. " enchants"
+				if p.maxCount and p.count >= p.maxCount then
+					countText = countText .. "+"
+				end
+				cnt:SetText("|cffaaaaaa(" .. countText .. ")|r")
+			end
 
 			local rate = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 			rate:SetPoint("LEFT", 360, 0)
-			if p.count > 0 then
+			if p.count and p.count > 0 then
 				rate:SetText("|cffaaaaaa~" .. FormatMoney(math.floor(p.tips / p.count)) .. "/ea|r")
 			end
 
@@ -949,20 +1074,8 @@ local function BuildDashboardTab(container)
 		elements[#elements + 1] = tipsByEnchantHeader
 		yOffset = yOffset - 16
 
-		-- Aggregate tips from completions by enchant name
-		local tipsByEnchant = {}
-		for _, entry in ipairs(completions) do
-			-- Use individual enchant names if available, otherwise the display string
-			local names = entry.enchants or { entry.enchant }
-			local tipPer = (entry.tip or 0) / #names
-			for _, name in ipairs(names) do
-				if not tipsByEnchant[name] then
-					tipsByEnchant[name] = { total = 0, count = 0 }
-				end
-				tipsByEnchant[name].total = tipsByEnchant[name].total + tipPer
-				tipsByEnchant[name].count = tipsByEnchant[name].count + 1
-			end
-		end
+		-- Use persistent per-enchant tip aggregates
+		local tipsByEnchant = EnchantBroDB.tipsByEnchant or {}
 
 		local tipEnchantList = {}
 		for name, data in pairs(tipsByEnchant) do
@@ -1526,7 +1639,7 @@ end
 local function BuildPlayersTab(container)
 	-- Add to ignore
 	local addLabel = container:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	addLabel:SetPoint("TOPLEFT", 5, 0)
+	addLabel:SetPoint("TOPLEFT", 5, -8)
 	addLabel:SetText("Ignore Player:")
 
 	local addBox = CreateFrame("EditBox", nil, container, "InputBoxTemplate")
@@ -1567,7 +1680,7 @@ local function BuildPlayersTab(container)
 	end)
 
 	local scrollFrame, scrollContent = CreateScrollFrame(container, 530, 400)
-	scrollFrame:SetPoint("TOPLEFT", 0, -28)
+	scrollFrame:SetPoint("TOPLEFT", 0, -36)
 	scrollFrame:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -25, 0)
 
 	local rows = {}
@@ -1581,15 +1694,14 @@ local function BuildPlayersTab(container)
 
 		local yOffset = 0
 
-		-- === COOLDOWN CACHE (temporary, 60s) ===
+		-- === COOLDOWN CACHE ===
+		local recentMatches = EnchantBro._recentMatches or {}
+		local cooldown = EnchantBro.GetMatchCooldown and EnchantBro.GetMatchCooldown() or 60
 		local cooldownHeader = scrollContent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		cooldownHeader:SetPoint("TOPLEFT", 5, yOffset)
-		cooldownHeader:SetText("|cffffcc00--- Cooldown Cache (60s) ---|r")
+		cooldownHeader:SetText("|cffffcc00--- Cooldown Cache (" .. cooldown .. "s) ---|r")
 		rows[#rows + 1] = cooldownHeader
 		yOffset = yOffset - 16
-
-		local recentMatches = EnchantBro._recentMatches or {}
-		local cooldown = EnchantBro.MATCH_COOLDOWN or 60
 		local now = GetTime()
 		local cooldownCount = 0
 
@@ -1628,7 +1740,7 @@ local function BuildPlayersTab(container)
 				EnchantBro.Print("Permanently ignoring: " .. entry.name)
 				EnchantBro.RefreshGUI()
 			end)
-			ignoreBtn:SetPoint("RIGHT", -100, 0)
+			ignoreBtn:SetPoint("RIGHT", -150, 0)
 
 			rows[#rows + 1] = row
 			yOffset = yOffset - 19
@@ -1673,7 +1785,7 @@ local function BuildPlayersTab(container)
 				EnchantBro.Print("Unignored: " .. name)
 				EnchantBro.RefreshGUI()
 			end)
-			removeBtn:SetPoint("RIGHT", -100, 0)
+			removeBtn:SetPoint("RIGHT", -150, 0)
 
 			rows[#rows + 1] = row
 			yOffset = yOffset - 22
@@ -1783,6 +1895,18 @@ function EnchantBro.ShowTipEditPopup(index)
 			local newTip = math.floor(val * 10000)
 			entry.tip = newTip
 			EnchantBroDB.totalTips = (EnchantBroDB.totalTips or 0) - oldTip + newTip
+			-- Update persistent per-enchant tip aggregates
+			if EnchantBroDB.tipsByEnchant then
+				local names = entry.enchants or { entry.enchant }
+				local oldPer = oldTip / #names
+				local newPer = newTip / #names
+				for _, name in ipairs(names) do
+					local agg = EnchantBroDB.tipsByEnchant[name]
+					if agg then
+						agg.total = agg.total - oldPer + newPer
+					end
+				end
+			end
 			-- Update current session if active
 			local session = EnchantBro.GetCurrentSession and EnchantBro.GetCurrentSession()
 			if session then

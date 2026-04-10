@@ -2,7 +2,8 @@
 local addonName = "EnchantBro"
 
 EnchantBro = {}
-EnchantBro.version = "1.0.0"
+EnchantBro.version = "1.0.30"
+EnchantBro.MAX_COMPLETIONS = 5000
 
 -- Defaults
 local DEFAULTS = {
@@ -11,6 +12,10 @@ local DEFAULTS = {
     respondDelayMin = 2.0,
     respondDelayMax = 5.0,
     responseTemplate = "I can do %nickname%! Inviting you now.",
+    respondCooldown = 60,
+    -- Fuzzy matching config
+    fuzzyMinLen = 5,
+    fuzzyMaxDist = 1,
     -- Enchant data: keyed by skillName -> { enabled = bool, keywords = { "keyword1", ... } }
     enchants = {},
     -- Matching config
@@ -42,12 +47,21 @@ local DEFAULTS = {
     -- Completed enchants + tips log
     completions = {},           -- { { time, enchant, target, tip }, ... }
     totalTips = 0,
+    -- Persistent per-enchant tip aggregates (survives completions pruning)
+    tipsByEnchant = {},         -- enchantName -> { total = copper, count = number }
     -- Permanently ignored players (won't match/invite)
     ignoredPlayers = {},        -- playerName -> true
     -- Session history
     sessions = {},              -- { { startTime, endTime, matches, completions, tips }, ... }
     -- Activity log for GUI display
     enabled = true,
+    -- Which channels to scan (Trade is always on)
+    scanGeneral = false,
+    scanLFG = false,
+    scanSay = false,
+    scanYell = false,
+    -- Auto-mark party members with raid icons
+    autoMark = true,
 }
 
 local function Debug(msg)
@@ -180,6 +194,22 @@ frame:SetScript("OnEvent", function(self, event, ...)
         -- Migrate old keywords+customPhrases -> unified phrases
         if EnchantBro.MigrateData then
             EnchantBro.MigrateData()
+        end
+        -- Backfill tipsByEnchant from historical completions if empty
+        if EnchantBroDB.tipsByEnchant and next(EnchantBroDB.tipsByEnchant) == nil
+            and EnchantBroDB.completions and #EnchantBroDB.completions > 0 then
+            for _, c in ipairs(EnchantBroDB.completions) do
+                local names = c.enchants or { c.enchant }
+                local tipPer = (c.tip or 0) / #names
+                for _, name in ipairs(names) do
+                    if not EnchantBroDB.tipsByEnchant[name] then
+                        EnchantBroDB.tipsByEnchant[name] = { total = 0, count = 0 }
+                    end
+                    EnchantBroDB.tipsByEnchant[name].total = EnchantBroDB.tipsByEnchant[name].total + tipPer
+                    EnchantBroDB.tipsByEnchant[name].count = EnchantBroDB.tipsByEnchant[name].count + 1
+                end
+            end
+            Debug("Backfilled tipsByEnchant from " .. #EnchantBroDB.completions .. " completions")
         end
         -- Build match cache from saved enchants
         if EnchantBro.RebuildMatchCache then

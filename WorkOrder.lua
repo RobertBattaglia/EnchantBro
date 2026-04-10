@@ -5,6 +5,118 @@
 local Debug = EnchantBro.Debug
 local Print = EnchantBro.Print
 
+-- Item IDs for TBC enchanting materials (used to generate clickable item links)
+local MAT_ITEM_IDS = {
+    ["Arcane Dust"]             = 22445,
+    ["Elixir of Major Strength"]= 22824,
+    ["Eternium Ore"]            = 23427,
+    ["Fel Lotus"]               = 22795,
+    ["Greater Planar Essence"]  = 22446,
+    ["Large Brilliant Shard"]   = 14344,
+    ["Large Prismatic Shard"]   = 22449,
+    ["Lesser Planar Essence"]   = 22447,
+    ["Major Healing Potion"]    = 13446,
+    ["Major Mana Potion"]       = 13444,
+    ["Primal Air"]              = 22451,
+    ["Primal Earth"]            = 22452,
+    ["Primal Fire"]             = 21884,
+    ["Primal Life"]             = 21886,
+    ["Primal Mana"]             = 22457,
+    ["Primal Might"]            = 23571,
+    ["Primal Nether"]           = 23572,
+    ["Primal Shadow"]           = 22456,
+    ["Primal Water"]            = 21885,
+    ["Small Prismatic Shard"]   = 22448,
+    ["Void Crystal"]            = 22450,
+}
+
+-- Get item link for a mat name, falling back to plain text
+local function GetMatLink(matName)
+    local itemId = MAT_ITEM_IDS[matName]
+    if itemId then
+        local _, link = GetItemInfo(itemId)
+        if link then return link end
+    end
+    return matName
+end
+
+-- Enchanting spell IDs for generating tradeskill links
+local ENCHANT_SPELL_IDS = {
+    ["Enchant Weapon - Mongoose"]           = 27984,
+    ["Enchant Weapon - Executioner"]        = 42974,
+    ["Enchant Weapon - Soulfrost"]          = 27982,
+    ["Enchant Weapon - Sunfire"]            = 27981,
+    ["Enchant Weapon - Major Spellpower"]   = 27975,
+    ["Enchant Weapon - Major Intellect"]    = 27968,
+    ["Enchant Weapon - Savagery"]           = 27972,
+    ["Enchant Weapon - Potency"]            = 27967,
+    ["Enchant Weapon - Major Healing"]      = 34010,
+    ["Enchant Weapon - Battlemaster"]       = 28004,
+    ["Enchant Weapon - Spellsurge"]         = 28003,
+    ["Enchant Weapon - Deathfrost"]         = 46578,
+    ["Enchant Weapon - Major Agility"]      = 27977,
+    ["Enchant Weapon - Greater Agility"]    = 42620,
+    ["Enchant Weapon - Major Striking"]     = 27971,
+    ["Enchant 2H Weapon - Savagery"]        = 27971,
+    ["Enchant 2H Weapon - Major Agility"]   = 27977,
+    ["Enchant Chest - Exceptional Stats"]   = 27960,
+    ["Enchant Chest - Major Resilience"]    = 33992,
+    ["Enchant Chest - Exceptional Health"]  = 27957,
+    ["Enchant Chest - Defense"]             = 46594,
+    ["Enchant Chest - Major Spirit"]        = 33990,
+    ["Enchant Chest - Restore Mana Prime"]  = 27958,
+    ["Enchant Bracer - Spellpower"]         = 27917,
+    ["Enchant Bracer - Superior Healing"]   = 27911,
+    ["Enchant Bracer - Fortitude"]          = 27914,
+    ["Enchant Bracer - Major Defense"]      = 27906,
+    ["Enchant Bracer - Assault"]            = 34002,
+    ["Enchant Bracer - Brawn"]              = 27899,
+    ["Enchant Bracer - Major Intellect"]    = 34001,
+    ["Enchant Bracer - Stats"]              = 27905,
+    ["Enchant Bracer - Restore Mana Prime"] = 27913,
+    ["Enchant Gloves - Spell Strike"]       = 33997,
+    ["Enchant Gloves - Major Spellpower"]   = 33995,
+    ["Enchant Gloves - Major Healing"]      = 33999,
+    ["Enchant Gloves - Superior Agility"]   = 25080,
+    ["Enchant Gloves - Major Strength"]     = 33996,
+    ["Enchant Gloves - Assault"]            = 33994,
+    ["Enchant Gloves - Blasting"]           = 33993,
+    ["Enchant Gloves - Threat"]             = 25072,
+    ["Enchant Boots - Cat's Swiftness"]     = 34007,
+    ["Enchant Boots - Boar's Speed"]        = 34008,
+    ["Enchant Boots - Surefooted"]          = 27954,
+    ["Enchant Boots - Vitality"]            = 27948,
+    ["Enchant Boots - Fortitude"]           = 27950,
+    ["Enchant Boots - Dexterity"]           = 27951,
+    ["Enchant Cloak - Subtlety"]            = 25084,
+    ["Enchant Cloak - Spell Penetration"]   = 34003,
+    ["Enchant Cloak - Greater Agility"]     = 34004,
+    ["Enchant Cloak - Major Armor"]         = 27961,
+    ["Enchant Cloak - Major Resistance"]    = 27962,
+    ["Enchant Cloak - Stealth"]             = 25083,
+    ["Enchant Shield - Intellect"]          = 27945,
+    ["Enchant Shield - Major Stamina"]      = 34009,
+    ["Enchant Shield - Tough Shield"]       = 27946,
+    ["Enchant Shield - Resilience"]         = 27947,
+    ["Enchant Shield - Shield Block"]       = 27944,
+    ["Enchant Ring - Spellpower"]           = 27924,
+    ["Enchant Ring - Healing Power"]        = 27926,
+    ["Enchant Ring - Stats"]                = 27927,
+    ["Enchant Ring - Striking"]             = 27920,
+}
+
+-- Get a clickable enchant link (yellow, like tradeskill window links)
+local function GetEnchantLink(enchantName)
+    local spellId = ENCHANT_SPELL_IDS[enchantName]
+    if spellId then
+        local name = GetSpellInfo(spellId)
+        if name then
+            return "|cffffd000|Henchant:" .. spellId .. "|h[" .. name .. "]|h|r"
+        end
+    end
+    return enchantName
+end
+
 -- ============================================================================
 -- Data Model (ephemeral — not saved to EnchantBroDB)
 -- ============================================================================
@@ -90,6 +202,7 @@ end
 
 -- Assign icons to player, pet, and all current party members
 local function RefreshAllIcons()
+    if not EnchantBroDB.autoMark then return end
     -- Set player icon
     if not playerIconSet then
         ApplyRaidTarget("player", PLAYER_ICON)
@@ -107,6 +220,7 @@ local function RefreshAllIcons()
     local prefix = IsInRaid() and "raid" or "party"
     local count = IsInRaid() and numGroup or (numGroup - 1)
 
+    local changed = false
     for i = 1, count do
         local unit = prefix .. i
         local name = UnitName(unit)
@@ -115,8 +229,12 @@ local function RefreshAllIcons()
             if icon then
                 iconAssignments[name] = icon
                 ApplyRaidTarget(unit, icon)
+                changed = true
             end
         end
+    end
+    if changed and EnchantBro.RefreshWorkOrderPanel then
+        EnchantBro.RefreshWorkOrderPanel()
     end
 end
 
@@ -134,14 +252,22 @@ end
 
 function EnchantBro.CreateWorkOrder(player, enchantNames, source)
     if not player or player == "" then return end
-    if not EnchantBroDB.enabled then return end
+    if not EnchantBroDB.enabled and source ~= "manual" then return end
 
-    if not workOrders[player] then
+    local isNew = not workOrders[player]
+    if isNew then
         workOrders[player] = {
             enchants = {},
             created = GetTime(),
         }
         Debug("Work order created for: " .. player)
+        -- Auto-select first customer
+        if not selectedCustomer then
+            selectedCustomer = player
+        end
+        if EnchantBro.RefreshWorkOrderPanel then
+            EnchantBro.RefreshWorkOrderPanel()
+        end
     end
 
     -- Append new enchants, dedup by name
@@ -164,10 +290,6 @@ function EnchantBro.CreateWorkOrder(player, enchantNames, source)
     end
 
     if added > 0 then
-        -- Auto-select this customer if none selected
-        if not selectedCustomer then
-            selectedCustomer = player
-        end
         local enchantList = {}
         for _, name in ipairs(enchantNames) do
             local short = name:match("^.-%-%s*(.+)$") or name
@@ -257,14 +379,16 @@ function EnchantBro.OnWorkOrderSpellCast(enchantName)
     -- Can't determine specific enchant from "Enchanting" alone
     if not enchantName or enchantName == "Enchanting" then return end
 
-    -- Prefer trade target for attribution
+    -- If a trade window is open, only attribute to the trade target
     local target = EnchantBro.GetTradeTarget and EnchantBro.GetTradeTarget()
-    if target and workOrders[target] then
-        EnchantBro.MarkEnchantCompleted(target, enchantName)
-        return
+    if target then
+        if workOrders[target] then
+            EnchantBro.MarkEnchantCompleted(target, enchantName)
+        end
+        return  -- don't fall through to other work orders during a trade
     end
 
-    -- Fallback: find single work order with this enchant uncompleted
+    -- No trade open: find single work order with this enchant uncompleted
     local found, foundName = nil, nil
     for name, wo in pairs(workOrders) do
         for _, e in ipairs(wo.enchants) do
@@ -326,45 +450,48 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
     if event == "GROUP_ROSTER_UPDATE" then
         local currentMembers = GetPartyMemberSet()
 
-        -- Detect new members: in current but not in previous
-        for name in pairs(currentMembers) do
-            if not previousMembers[name] then
-                -- New member joined
-                if not workOrders[name] then
-                    -- Check if they have recent match data (we invited them, or they posted in trade)
-                    local matchedEnchants = EnchantBro.GetRecentMatch and EnchantBro.GetRecentMatch(name)
-                    if matchedEnchants and #matchedEnchants > 0 then
-                        EnchantBro.CreateWorkOrder(name, matchedEnchants, "match")
-                    else
-                        -- No match data — create empty work order, party/whisper chat will fill it
-                        EnchantBro.CreateWorkOrder(name, {}, "party")
-                    end
-                    Print("|cffffcc00Work order:|r " .. name .. " joined party")
-                end
-
-                -- Check if this is someone who invited us
-                if pendingInviter and name == pendingInviter then
+        -- Detect new members: in current but not in previous (only when master is on)
+        if EnchantBroDB.enabled then
+            for name in pairs(currentMembers) do
+                if not previousMembers[name] then
+                    -- New member joined
                     if not workOrders[name] then
+                        -- Check if they have recent match data (we invited them, or they posted in trade)
                         local matchedEnchants = EnchantBro.GetRecentMatch and EnchantBro.GetRecentMatch(name)
                         if matchedEnchants and #matchedEnchants > 0 then
                             EnchantBro.CreateWorkOrder(name, matchedEnchants, "match")
                         else
-                            -- Cold invite — create empty work order, party chat will fill it
-                            EnchantBro.CreateWorkOrder(name, {}, "invite")
+                            -- No match data — create empty work order, party/whisper chat will fill it
+                            EnchantBro.CreateWorkOrder(name, {}, "party")
                         end
-                        Print("|cffffcc00Work order:|r " .. name .. " invited us to party")
+                        Print("|cffffcc00Work order:|r " .. name .. " joined party")
                     end
-                    pendingInviter = nil
+
+                    -- Check if this is someone who invited us
+                    if pendingInviter and name == pendingInviter then
+                        if not workOrders[name] then
+                            local matchedEnchants = EnchantBro.GetRecentMatch and EnchantBro.GetRecentMatch(name)
+                            if matchedEnchants and #matchedEnchants > 0 then
+                                EnchantBro.CreateWorkOrder(name, matchedEnchants, "match")
+                            else
+                                -- Cold invite — create empty work order, party chat will fill it
+                                EnchantBro.CreateWorkOrder(name, {}, "invite")
+                            end
+                            Print("|cffffcc00Work order:|r " .. name .. " invited us to party")
+                        end
+                        pendingInviter = nil
+                    end
                 end
             end
         end
 
         -- Detect members who left: in previous but not in current
-        -- Only clean up if we're still in a group (numGroup > 0) or group disbanded
+        local someoneLeft = false
         for name in pairs(previousMembers) do
             if not currentMembers[name] then
                 ReleaseIcon(name)
                 EnchantBro.RemoveWorkOrder(name)
+                someoneLeft = true
             end
         end
 
@@ -373,11 +500,38 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         -- If group disbanded, reset icon state
         local numGroup = GetNumGroupMembers() or 0
         if numGroup <= 1 then
+            -- Clear all remaining raid icons
+            if not InCombatLockdown() then
+                for i = 1, (IsInRaid() and numGroup or math.max(0, numGroup - 1)) do
+                    local unit = (IsInRaid() and "raid" or "party") .. i
+                    if UnitExists(unit) then SetRaidTarget(unit, 0) end
+                end
+                SetRaidTarget("player", 0)
+                if UnitExists("pet") then SetRaidTarget("pet", 0) end
+            end
             wipe(iconAssignments)
             playerIconSet = false
         else
-            -- Assign raid target icons (slightly deferred so units are fully available)
-            C_Timer.After(0.5, RefreshAllIcons)
+            if someoneLeft then
+                -- Clear all icons and reassign so departed player's icon is removed
+                C_Timer.After(0.3, function()
+                    if InCombatLockdown() then return end
+                    local prefix = IsInRaid() and "raid" or "party"
+                    local count = IsInRaid() and (GetNumGroupMembers() or 0) or math.max(0, (GetNumGroupMembers() or 0) - 1)
+                    for i = 1, count do
+                        local unit = prefix .. i
+                        if UnitExists(unit) then SetRaidTarget(unit, 0) end
+                    end
+                    SetRaidTarget("player", 0)
+                    if UnitExists("pet") then SetRaidTarget("pet", 0) end
+                    wipe(iconAssignments)
+                    playerIconSet = false
+                    C_Timer.After(0.2, RefreshAllIcons)
+                end)
+            else
+                -- Assign raid target icons (slightly deferred so units are fully available)
+                C_Timer.After(0.5, RefreshAllIcons)
+            end
         end
         return
     end
@@ -428,6 +582,8 @@ end)
 local POOL_SIZE = 8
 local buttonPool = {}
 local pendingButtonUpdates = {}
+local pendingCastEnchant = nil
+local pendingCastCustomer = nil
 
 for i = 1, POOL_SIZE do
     local btn = CreateFrame("Button", "EnchantBroWOCastBtn" .. i, UIParent, "SecureActionButtonTemplate")
@@ -461,12 +617,8 @@ for i = 1, POOL_SIZE do
     buttonPool[i] = btn
 end
 
--- Track which enchant the Cast button is about to cast (since UNIT_SPELLCAST_SUCCEEDED
--- only returns "Enchanting", not the specific enchant name)
-local pendingCastEnchant = nil
-local pendingCastCustomer = nil
-
 -- Get and consume the pending cast enchant (called by Tracker on "Enchanting" spell)
+-- Note: pendingCastEnchant/pendingCastCustomer are declared earlier (before button pool)
 function EnchantBro.GetPendingCast()
     local enchant = pendingCastEnchant
     pendingCastEnchant = nil
@@ -847,6 +999,17 @@ local function CreatePanel()
     end)
     removeBtn:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -12, 32)
 
+    -- Clear all work orders button
+    local clearAllBtn = CreatePanelButton(panel, "Clear All", 60, 18, function()
+        for name in pairs(workOrders) do
+            workOrders[name] = nil
+        end
+        selectedCustomer = nil
+        EnchantBro.RefreshWorkOrderPanel()
+        Print("|cffffcc00All work orders cleared.|r")
+    end)
+    clearAllBtn:SetPoint("RIGHT", removeBtn, "LEFT", -4, 0)
+
     panel:Hide()
     return panel
 end
@@ -916,7 +1079,7 @@ function EnchantBro.RefreshWorkOrderPanel()
             -- Enchant name label
             local label = panelRows[i]:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-            label:SetWidth(110)
+            label:SetWidth(170)
             label:SetJustifyH("LEFT")
             label:SetWordWrap(false)
             panelRows[i].label = label
@@ -936,8 +1099,6 @@ function EnchantBro.RefreshWorkOrderPanel()
         row:SetPoint("TOPLEFT", 0, yOffset)
         row:Show()
 
-        local shortName = GetShortName(enchant.name)
-
         -- Configure checkbox
         row.checkbox:SetChecked(enchant.completed)
         row.checkbox:SetScript("OnClick", function(self)
@@ -945,16 +1106,17 @@ function EnchantBro.RefreshWorkOrderPanel()
             EnchantBro.RefreshWorkOrderPanel()
         end)
 
-        -- Configure label
+        -- Configure label with full enchant name
         if enchant.completed then
-            row.label:SetText("|cff888888" .. shortName .. "|r")
+            row.label:SetText("|cff888888" .. enchant.name .. "|r")
         else
-            row.label:SetText(shortName)
+            row.label:SetText(enchant.name)
         end
 
-        -- Tooltip on hover: full enchant name + materials
-        row.label:GetParent():EnableMouse(true)
-        row.label:GetParent():SetScript("OnEnter", function(self)
+        -- Tooltip + shift-click on the label itself
+        local enchantNameForClick = enchant.name
+        row.label:EnableMouse(true)
+        row.label:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine(enchant.name, 1, 1, 1)
             local mats = EnchantBro.ENCHANT_MATERIALS and EnchantBro.ENCHANT_MATERIALS[enchant.name]
@@ -963,11 +1125,24 @@ function EnchantBro.RefreshWorkOrderPanel()
                 for _, mat in ipairs(mats) do
                     GameTooltip:AddLine(mat.name .. " x" .. mat.count, 0.8, 0.8, 0.8)
                 end
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine("Shift-click to link enchant in chat", 0.5, 0.8, 1)
             end
             GameTooltip:Show()
         end)
-        row.label:GetParent():SetScript("OnLeave", function()
+        row.label:SetScript("OnLeave", function()
             GameTooltip:Hide()
+        end)
+        row.label:SetScript("OnMouseUp", function(self, button)
+            if button == "LeftButton" and IsShiftKeyDown() then
+                local text = GetEnchantLink(enchantNameForClick)
+                local editBox = ChatFrame1EditBox or (SELECTED_CHAT_FRAME and SELECTED_CHAT_FRAME.editBox)
+                if editBox and editBox:IsShown() then
+                    editBox:Insert(text)
+                else
+                    ChatFrame_OpenChat(text)
+                end
+            end
         end)
 
         -- Assign cast button from pool (if not completed)

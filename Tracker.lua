@@ -192,12 +192,23 @@ local function RecordCompletion(target, enchantNames, tipCopper, itemsReceived, 
 
     EnchantBroDB.totalTips = (EnchantBroDB.totalTips or 0) + (tipCopper or 0)
 
+    -- Update persistent per-enchant tip aggregates
+    if not EnchantBroDB.tipsByEnchant then EnchantBroDB.tipsByEnchant = {} end
+    local tipPer = (tipCopper or 0) / #enchantNames
+    for _, name in ipairs(enchantNames) do
+        if not EnchantBroDB.tipsByEnchant[name] then
+            EnchantBroDB.tipsByEnchant[name] = { total = 0, count = 0 }
+        end
+        EnchantBroDB.tipsByEnchant[name].total = EnchantBroDB.tipsByEnchant[name].total + tipPer
+        EnchantBroDB.tipsByEnchant[name].count = EnchantBroDB.tipsByEnchant[name].count + 1
+    end
+
     -- Track in current session
     if EnchantBro.RecordSessionCompletion then
         EnchantBro.RecordSessionCompletion(tipCopper)
     end
 
-    while #EnchantBroDB.completions > 500 do
+    while #EnchantBroDB.completions > EnchantBro.MAX_COMPLETIONS do
         table.remove(EnchantBroDB.completions)
     end
 
@@ -269,6 +280,17 @@ tracker:SetScript("OnEvent", function(self, event, ...)
         wipe(lastSnapshotItemsGiven)
         -- Don't clear tradeEnchants or pendingMats — they accumulate across trades
         Debug("Trade opened with: " .. (currentTradeTarget or "unknown"))
+
+        -- Auto-open work order panel for this customer
+        if currentTradeTarget and EnchantBroDB.enabled then
+            if not EnchantBro.GetWorkOrder(currentTradeTarget) then
+                EnchantBro.CreateWorkOrder(currentTradeTarget, {}, "manual")
+            end
+            EnchantBro.SetSelectedCustomer(currentTradeTarget)
+            if EnchantBro.ShowWorkOrderPanel then
+                EnchantBro.ShowWorkOrderPanel()
+            end
+        end
 
     elseif event == "TRADE_MONEY_CHANGED" then
         SnapshotTradeMoney()

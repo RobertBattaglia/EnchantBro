@@ -24,6 +24,19 @@ local function FormatResponse(template, enchantName, playerName)
     return result
 end
 
+-- Pick a random template from semicolon-separated list
+local function PickTemplate(templateStr)
+    local templates = {}
+    for part in templateStr:gmatch("[^;]+") do
+        part = part:match("^%s*(.-)%s*$")  -- trim whitespace
+        if part ~= "" then
+            templates[#templates + 1] = part
+        end
+    end
+    if #templates == 0 then return templateStr end
+    return templates[math.random(#templates)]
+end
+
 -- Delayed whisper to look human
 function EnchantBro.OnRespond(sender, enchantName)
     local minDelay = EnchantBroDB.respondDelayMin or 2.0
@@ -31,7 +44,8 @@ function EnchantBro.OnRespond(sender, enchantName)
     local delay = minDelay + math.random() * (maxDelay - minDelay)
 
     local name = StripRealm(sender)
-    local message = FormatResponse(EnchantBroDB.responseTemplate, enchantName, name)
+    local template = PickTemplate(EnchantBroDB.responseTemplate)
+    local message = FormatResponse(template, enchantName, name)
 
     Debug(string.format("Will whisper %s in %.1fs: %s", name, delay, message))
 
