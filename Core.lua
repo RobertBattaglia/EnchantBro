@@ -2,7 +2,7 @@
 local addonName = "EnchantBro"
 
 EnchantBro = {}
-EnchantBro.version = "1.0.31"
+EnchantBro.version = "1.0.32"
 EnchantBro.MAX_COMPLETIONS = 5000
 
 -- Defaults
@@ -125,6 +125,13 @@ local function EndSession()
     if not currentSession then return end
     currentSession.endTime = time()
 
+    -- Don't save empty sessions (no matches and no completions)
+    if currentSession.matches == 0 and currentSession.completions == 0 then
+        Debug("Session discarded (no activity)")
+        currentSession = nil
+        return
+    end
+
     if not EnchantBroDB.sessions then EnchantBroDB.sessions = {} end
     table.insert(EnchantBroDB.sessions, 1, currentSession)
     -- Keep last 100 sessions
@@ -194,6 +201,16 @@ frame:SetScript("OnEvent", function(self, event, ...)
         -- Migrate old keywords+customPhrases -> unified phrases
         if EnchantBro.MigrateData then
             EnchantBro.MigrateData()
+        end
+        -- Prune empty sessions from saved data
+        if EnchantBroDB.sessions then
+            local pruned = {}
+            for _, s in ipairs(EnchantBroDB.sessions) do
+                if (s.matches or 0) > 0 or (s.completions or 0) > 0 then
+                    pruned[#pruned + 1] = s
+                end
+            end
+            EnchantBroDB.sessions = pruned
         end
         -- One-time: rebuild tipsByEnchant from all historical completions
         if not EnchantBroDB.tipsByEnchantBackfilled
