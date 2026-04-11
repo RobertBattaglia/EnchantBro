@@ -374,6 +374,14 @@ function EnchantBro.SetSelectedCustomer(player)
     end
 end
 
+-- Mark that a trade window has been opened for this customer (enables Thank button)
+function EnchantBro.MarkTradeOpened(player)
+    local wo = workOrders[player]
+    if wo then
+        wo.tradeOpened = true
+    end
+end
+
 -- ============================================================================
 -- Completion Hook (called from Tracker.lua on spell cast)
 -- ============================================================================
@@ -1019,6 +1027,16 @@ local function CreatePanel()
     end)
     clearAllBtn:SetPoint("RIGHT", removeBtn, "LEFT", -4, 0)
 
+    -- Thank customer button (hidden until first trade opens)
+    local thankBtn = CreatePanelButton(panel, "Thank", 55, 18, function()
+        if selectedCustomer and EnchantBro.ThankCustomer then
+            EnchantBro.ThankCustomer(selectedCustomer)
+        end
+    end)
+    thankBtn:SetPoint("RIGHT", clearAllBtn, "LEFT", -4, 0)
+    thankBtn:Hide()
+    panel.thankBtn = thankBtn
+
     panel:Hide()
     return panel
 end
@@ -1050,6 +1068,7 @@ function EnchantBro.RefreshWorkOrderPanel()
         panelCustomerLabel:SetText("|cff888888No work orders|r")
         panel.matHeader:Hide()
         panel.matText:SetText("")
+        if panel.thankBtn then panel.thankBtn:Hide() end
         return
     end
 
@@ -1069,6 +1088,15 @@ function EnchantBro.RefreshWorkOrderPanel()
 
     local wo = workOrders[selectedCustomer]
     if not wo then return end
+
+    -- Show Thank button only after a trade has been opened with this customer
+    if panel.thankBtn then
+        if wo.tradeOpened then
+            panel.thankBtn:Show()
+        else
+            panel.thankBtn:Hide()
+        end
+    end
 
     local yOffset = 0
     local poolIdx = 0

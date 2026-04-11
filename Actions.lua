@@ -55,6 +55,99 @@ function EnchantBro.OnRespond(sender, enchantName)
     end)
 end
 
+-- ============================================================================
+-- Thank Customer: tiered emote + whisper based on tip amount
+-- ============================================================================
+
+-- Tip thresholds in copper (1g = 10000c)
+local THANK_TIERS = {
+    { maxCopper = 9999,   -- < 1g
+      emote = "THANK",
+      whispers = { "ty", "thanks" },
+    },
+    { maxCopper = 50000,  -- 1-5g
+      emote = "THANK",
+      whispers = { "tyty", "ty!", "thanks!" },
+    },
+    { maxCopper = 100000, -- 5-10g
+      emote = "BOW",
+      whispers = { "tyty!", "thanks a lot!", "much appreciated!" },
+    },
+    { maxCopper = 200000, -- 10-20g
+      emote = "CHEER",
+      whispers = { "thanks so much!", "really appreciate it!", "wow thanks!" },
+    },
+    { maxCopper = math.huge, -- 20g+
+      emote = "CHEER",
+      whispers = { "tysm!!", "you're amazing, thank you!", "wow thanks so much!" },
+    },
+}
+
+-- Find party unit ID by name
+local function FindPartyUnit(targetName)
+    local numGroup = GetNumGroupMembers() or 0
+    if numGroup == 0 then return nil end
+    local prefix = IsInRaid() and "raid" or "party"
+    local count = IsInRaid() and numGroup or (numGroup - 1)
+    for i = 1, count do
+        local unit = prefix .. i
+        local name = UnitName(unit)
+        if name == targetName then
+            return unit
+        end
+    end
+    return nil
+end
+
+-- Get the tip amount: live trade window first, then snapshot fallback
+local function GetCurrentTip()
+    -- Live trade window
+    if GetTargetTradeMoney then
+        local money = GetTargetTradeMoney()
+        if money and money > 0 then
+            return money
+        end
+    end
+    -- Fallback to last snapshot from Tracker
+    if EnchantBro.GetLiveTip then
+        return EnchantBro.GetLiveTip()
+    end
+    return 0
+end
+
+-- Pick the tier for a given tip amount
+local function GetThankTier(tipCopper)
+    for _, tier in ipairs(THANK_TIERS) do
+        if tipCopper <= tier.maxCopper then
+            return tier
+        end
+    end
+    return THANK_TIERS[1]
+end
+
+function EnchantBro.ThankCustomer(customerName)
+    if not customerName then return end
+
+    local tipCopper = GetCurrentTip()
+    local tier = GetThankTier(tipCopper)
+    local name = StripRealm(customerName)
+
+    -- Emote first (needs party unit for targeting)
+    local unit = FindPartyUnit(name)
+    if unit then
+        DoEmote(tier.emote, unit)
+    else
+        DoEmote(tier.emote)
+    end
+
+    -- Whisper after 750ms delay
+    local whisper = tier.whispers[math.random(#tier.whispers)]
+    C_Timer.After(0.75, function()
+        SendChatMessage(whisper, "WHISPER", nil, name)
+        Print("|cff00ff00Thanked|r " .. name .. ": " .. whisper)
+    end)
+end
+
 -- Cleanup stale invite cooldown entries periodically
 C_Timer.NewTicker(60, function()
     if not EnchantBro._recentInvites then return end

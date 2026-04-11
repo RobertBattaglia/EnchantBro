@@ -287,6 +287,9 @@ tracker:SetScript("OnEvent", function(self, event, ...)
                 EnchantBro.CreateWorkOrder(currentTradeTarget, {}, "manual")
             end
             EnchantBro.SetSelectedCustomer(currentTradeTarget)
+            if EnchantBro.MarkTradeOpened then
+                EnchantBro.MarkTradeOpened(currentTradeTarget)
+            end
             if EnchantBro.ShowWorkOrderPanel then
                 EnchantBro.ShowWorkOrderPanel()
             end
@@ -362,6 +365,11 @@ end)
 -- Expose current trade target for WorkOrder system
 function EnchantBro.GetTradeTarget()
     return currentTradeTarget
+end
+
+-- Expose live tip snapshot for Thank feature
+function EnchantBro.GetLiveTip()
+    return lastSnapshotTip or 0
 end
 
 -- Manual completion: /eb done [tip in gold]
