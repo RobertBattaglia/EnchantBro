@@ -82,9 +82,12 @@ local function SnapshotTradeMoney()
 end
 
 -- Scan trade window items for equip slots (cast button highlighting)
+-- GetItemInfo can return nil for uncached items; retries after a short delay
+local pendingSlotRetry = false
 local function ScanTradeItemSlots()
     wipe(currentTradeSlots)
     if not GetTradeTargetItemLink then return end
+    local needsRetry = false
     for slot = 1, 7 do
         local link = GetTradeTargetItemLink(slot)
         if link then
@@ -94,12 +97,23 @@ local function ScanTradeItemSlots()
                 if enchantSlot then
                     currentTradeSlots[enchantSlot] = true
                 end
+            else
+                -- GetItemInfo returned nil — item not cached yet
+                needsRetry = true
             end
         end
     end
     -- Notify work order panel to refresh highlights
     if EnchantBro.RefreshWorkOrderPanel then
         EnchantBro.RefreshWorkOrderPanel()
+    end
+    -- Retry once after a short delay for uncached items
+    if needsRetry and not pendingSlotRetry then
+        pendingSlotRetry = true
+        C_Timer.After(0.5, function()
+            pendingSlotRetry = false
+            ScanTradeItemSlots()
+        end)
     end
 end
 
