@@ -105,12 +105,13 @@ local ENCHANT_SPELL_IDS = {
     ["Enchant Ring - Striking"]             = 27920,
 }
 
--- Get a clickable enchant link via the game client API
+-- Get a clickable enchant link (yellow, like tradeskill window links)
+-- Uses enchant: hyperlink with the spell ID and the known enchant name,
+-- since GetSpellInfo() returns "Enchanting" for all enchant spells in TBC Classic.
 local function GetEnchantLink(enchantName)
     local spellId = ENCHANT_SPELL_IDS[enchantName]
     if spellId then
-        local link = GetSpellLink(spellId)
-        if link then return link end
+        return "|cffffd000|Henchant:" .. spellId .. "|h[" .. enchantName .. "]|h|r"
     end
     return enchantName
 end
