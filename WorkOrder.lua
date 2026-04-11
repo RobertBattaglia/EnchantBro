@@ -109,6 +109,16 @@ local ENCHANT_SPELL_IDS = {
     ["Enchant Boots - Minor Speed"]         = 13890,
 }
 
+-- Extract the slot category from an enchant name
+-- "Enchant Weapon - Mongoose" -> "Weapon"
+-- "Enchant 2H Weapon - Savagery" -> "Weapon" (treated same as 1H)
+-- "Enchant Chest - Exceptional Stats" -> "Chest"
+local function GetEnchantSlot(enchantName)
+    local slot = enchantName:match("^Enchant (%S+)")
+    if slot == "2H" then return "Weapon" end
+    return slot
+end
+
 -- Get a clickable enchant link (yellow, like tradeskill window links)
 -- Uses enchant: hyperlink with the spell ID and the known enchant name,
 -- since GetSpellInfo() returns "Enchanting" for all enchant spells in TBC Classic.
@@ -585,9 +595,25 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         end
 
         if #matches > 0 then
-            local names = {}
-            for _, m in ipairs(matches) do names[#names + 1] = m.enchantName end
-            EnchantBro.CreateWorkOrder(senderBase, names, event == "CHAT_MSG_WHISPER" and "whisper" or "party")
+            local learnedNames = {}
+            local unlearnedNames = {}
+            for _, m in ipairs(matches) do
+                if m.learned then
+                    learnedNames[#learnedNames + 1] = m.enchantName
+                else
+                    unlearnedNames[#unlearnedNames + 1] = m.enchantName
+                end
+            end
+
+            -- Add learned enchants to the work order
+            if #learnedNames > 0 then
+                EnchantBro.CreateWorkOrder(senderBase, learnedNames, event == "CHAT_MSG_WHISPER" and "whisper" or "party")
+            end
+
+            -- Auto-respond for unlearned enchants the customer asks about
+            if #unlearnedNames > 0 and EnchantBro.RespondUnlearned then
+                EnchantBro.RespondUnlearned(senderBase, unlearnedNames)
+            end
         end
     end
 end)
@@ -617,10 +643,18 @@ for i = 1, POOL_SIZE do
     ntex:SetAllPoints()
     ntex:SetColorTexture(0.2, 0.2, 0.2, 0.8)
     btn:SetNormalTexture(ntex)
+    btn.normalTex = ntex
     local htex = btn:CreateTexture()
     htex:SetAllPoints()
     htex:SetColorTexture(0.3, 0.3, 0.5, 0.8)
     btn:SetHighlightTexture(htex)
+    -- Slot match glow (hidden by default)
+    local glow = btn:CreateTexture(nil, "OVERLAY")
+    glow:SetPoint("TOPLEFT", -2, 2)
+    glow:SetPoint("BOTTOMRIGHT", 2, -2)
+    glow:SetColorTexture(0.2, 0.8, 0.2, 0.4)
+    glow:Hide()
+    btn.slotGlow = glow
     -- When clicked, record which enchant is being cast so the tracker can pick it up
     -- (UNIT_SPELLCAST_SUCCEEDED only returns "Enchanting", not the specific enchant)
     btn:SetScript("PreClick", function(self)
@@ -1060,6 +1094,9 @@ function EnchantBro.RefreshWorkOrderPanel()
     for j = 1, POOL_SIZE do
         buttonPool[j]:Hide()
         buttonPool[j]:ClearAllPoints()
+        if buttonPool[j].slotGlow then buttonPool[j].slotGlow:Hide() end
+        buttonPool[j].normalTex:SetColorTexture(0.2, 0.2, 0.2, 0.8)
+        buttonPool[j].text:SetTextColor(1, 1, 1)
     end
 
     -- Update customer label
@@ -1211,6 +1248,19 @@ function EnchantBro.RefreshWorkOrderPanel()
                     castBtn:Disable()
                 else
                     castBtn:Enable()
+                end
+
+                -- Highlight if enchant slot matches a traded item
+                local tradeSlots = EnchantBro.GetTradeSlots and EnchantBro.GetTradeSlots() or {}
+                local enchantSlot = GetEnchantSlot(enchant.name)
+                if enchantSlot and tradeSlots[enchantSlot] then
+                    castBtn.normalTex:SetColorTexture(0.1, 0.5, 0.1, 0.9)
+                    castBtn.text:SetTextColor(1, 1, 0)
+                    if castBtn.slotGlow then castBtn.slotGlow:Show() end
+                else
+                    castBtn.normalTex:SetColorTexture(0.2, 0.2, 0.2, 0.8)
+                    castBtn.text:SetTextColor(1, 1, 1)
+                    if castBtn.slotGlow then castBtn.slotGlow:Hide() end
                 end
 
                 -- Debug: verify macrotext is set

@@ -2,7 +2,7 @@
 local addonName = "EnchantBro"
 
 EnchantBro = {}
-EnchantBro.version = "1.1.0"
+EnchantBro.version = "1.2.0"
 EnchantBro.MAX_COMPLETIONS = 5000
 
 -- Defaults
@@ -201,6 +201,10 @@ frame:SetScript("OnEvent", function(self, event, ...)
         -- Migrate old keywords+customPhrases -> unified phrases
         if EnchantBro.MigrateData then
             EnchantBro.MigrateData()
+        end
+        -- Ensure all enchants have the learned flag
+        if EnchantBro.MigrateLearnedFlag then
+            EnchantBro.MigrateLearnedFlag()
         end
         -- Prune empty sessions from saved data
         if EnchantBroDB.sessions then

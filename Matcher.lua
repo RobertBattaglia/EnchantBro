@@ -192,11 +192,13 @@ function EnchantBro.RebuildMatchCache()
 
     for enchantName, data in pairs(EnchantBroDB.enchants) do
         if data.enabled then
+            local learned = data.learned ~= false  -- default true for backward compat
             -- Always match the full enchant name (handles linked enchants)
             matchCache[#matchCache + 1] = {
                 keyword = strlower(enchantName),
                 enchantName = enchantName,
                 len = #enchantName,
+                learned = learned,
             }
             if data.phrases then
                 for _, phrase in ipairs(data.phrases) do
@@ -204,6 +206,7 @@ function EnchantBro.RebuildMatchCache()
                         keyword = strlower(phrase),
                         enchantName = enchantName,
                         len = #phrase,
+                        learned = learned,
                     }
                 end
             end
@@ -300,13 +303,13 @@ function EnchantBro.MatchMessage(msgLower, rawMessage)
             if not seen[entry.enchantName] then
                 if strfind(searchMsg, entry.keyword, 1, true) then
                     seen[entry.enchantName] = true
-                    matches[#matches + 1] = { enchantName = entry.enchantName, keyword = entry.keyword }
+                    matches[#matches + 1] = { enchantName = entry.enchantName, keyword = entry.keyword, learned = entry.learned }
                 elseif strlen(entry.keyword) >= GetFuzzyMinLen() and not strfind(entry.keyword, " ", 1, true) then
                     -- Fuzzy: single-word keywords only, compare per-word
                     for word in strgmatch(searchMsg, "%S+") do
                         if strlen(word) >= GetFuzzyMinLen() and IsWithinFuzzyDist(word, entry.keyword) then
                             seen[entry.enchantName] = true
-                            matches[#matches + 1] = { enchantName = entry.enchantName, keyword = entry.keyword }
+                            matches[#matches + 1] = { enchantName = entry.enchantName, keyword = entry.keyword, learned = entry.learned }
                             break
                         end
                     end
@@ -551,14 +554,23 @@ function EnchantBro.RegisterChatEvents()
             if not HasPositive(msgLower) then return end
         end
 
-        -- Mark this sender as matched (dedup for 60s)
-        -- Store enriched data so WorkOrder can look up what they wanted
+        -- Separate learned vs unlearned matches
+        local hasLearned = isGeneric  -- generic requests always count as actionable
+        local learnedMatch = nil      -- first learned match for response
         local matchedNames = {}
-        for _, m in ipairs(matches) do matchedNames[#matchedNames + 1] = m.enchantName end
+        for _, m in ipairs(matches) do
+            matchedNames[#matchedNames + 1] = m.enchantName
+            if m.learned then
+                hasLearned = true
+                if not learnedMatch then learnedMatch = m end
+            end
+        end
+
+        -- Mark this sender as matched (dedup for 60s) — even for unlearned-only (stats)
         recentMatches[senderBase] = { time = now, enchants = matchedNames }
 
-        -- === INVITE - FIRE IMMEDIATELY ===
-        if db.autoInvite then
+        -- === INVITE - FIRE IMMEDIATELY (only if we have a learned match) ===
+        if db.autoInvite and hasLearned then
             TryInvite(senderBase, sender)
         end
 
@@ -579,19 +591,26 @@ function EnchantBro.RegisterChatEvents()
                     end)
                 end
             else
+                -- Log ALL matches (learned + unlearned) for stats
                 EnchantBro.LogMatch(sender, message, matchedEnchant, matchedKeyword)
                 if EnchantBro.RecordMatch then EnchantBro.RecordMatch(matchedEnchant) end
                 if EnchantBro.RecordSessionMatch then EnchantBro.RecordSessionMatch() end
-                Print("|cffffcc00Match:|r " .. senderBase .. " wants |cff00ff00" .. matchedEnchant .. "|r")
-                if EnchantBro.OnRespond and db.autoRespond then
-                    EnchantBro.OnRespond(sender, matchedEnchant)
+                if hasLearned then
+                    Print("|cffffcc00Match:|r " .. senderBase .. " wants |cff00ff00" .. learnedMatch.enchantName .. "|r")
+                    if EnchantBro.OnRespond and db.autoRespond then
+                        EnchantBro.OnRespond(sender, learnedMatch.enchantName)
+                    end
+                else
+                    Print("|cff888888Tracked:|r " .. senderBase .. " wants |cffff8800" .. matchedEnchant .. "|r (unlearned)")
                 end
             end
-            -- Create work order with all matched enchants (or empty for generic)
+            -- Create work order only for learned matches (or generic)
             if EnchantBro.CreateWorkOrder then
-                if #matches > 0 then
+                if hasLearned and #matches > 0 then
                     local names = {}
-                    for _, m in ipairs(matches) do names[#names + 1] = m.enchantName end
+                    for _, m in ipairs(matches) do
+                        if m.learned then names[#names + 1] = m.enchantName end
+                    end
                     EnchantBro.CreateWorkOrder(senderBase, names, "match")
                 elseif isGeneric then
                     EnchantBro.CreateWorkOrder(senderBase, {}, "generic")

@@ -56,6 +56,42 @@ function EnchantBro.OnRespond(sender, enchantName)
 end
 
 -- ============================================================================
+-- Unlearned Enchant Response: politely tell customer we don't have it
+-- ============================================================================
+
+local UNLEARNED_RESPONSES = {
+    "sorry don't have that one :(",
+    "no :( never lucky",
+    "I wish, haven't gotten that recipe yet",
+    "don't have that one unfortunately",
+    "nah sorry, don't have that one yet",
+}
+
+local unlearnedResponseCooldowns = {}  -- playerName -> GetTime()
+
+function EnchantBro.RespondUnlearned(playerName, enchantNames)
+    if not playerName then return end
+
+    -- Per-player cooldown (30s) to avoid spamming
+    local now = GetTime()
+    if unlearnedResponseCooldowns[playerName] and (now - unlearnedResponseCooldowns[playerName]) < 30 then
+        return
+    end
+    unlearnedResponseCooldowns[playerName] = now
+
+    local name = StripRealm(playerName)
+    local response = UNLEARNED_RESPONSES[math.random(#UNLEARNED_RESPONSES)]
+
+    -- Small delay to look natural
+    local delay = 1.0 + math.random() * 2.0
+    C_Timer.After(delay, function()
+        SendChatMessage(response, "WHISPER", nil, name)
+        local enchantList = table.concat(enchantNames, ", ")
+        Print("|cffff8800Unlearned:|r told " .. name .. " we don't have " .. enchantList)
+    end)
+end
+
+-- ============================================================================
 -- Thank Customer: tiered emote + whisper based on tip amount
 -- ============================================================================
 

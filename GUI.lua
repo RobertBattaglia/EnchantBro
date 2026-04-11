@@ -125,6 +125,16 @@ local function BuildEnchantsTab(container)
 		self:ClearFocus()
 	end)
 
+	local trackBtn = CreateButton(container, "+Track", 50, 22, function()
+		local text = addBox:GetText()
+		if text and text:trim() ~= "" then
+			EnchantBro.AddTrackedEnchant(text:trim())
+			addBox:SetText("")
+			EnchantBro.RefreshGUI()
+		end
+	end)
+	trackBtn:SetPoint("LEFT", addBtn, "RIGHT", 2, 0)
+
 	-- Filter row
 	local searchLabel = container:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	searchLabel:SetPoint("TOPLEFT", 0, -28)
@@ -196,20 +206,29 @@ local function BuildEnchantsTab(container)
 			nameText:SetAllPoints()
 			nameText:SetJustifyH("LEFT")
 			local displayName = enchantName:match("^.-%-%s*(.+)$") or enchantName
-			nameText:SetText(displayName)
+			local isTracked = data.learned == false
+			if isTracked then
+				nameText:SetText("|cff888888[Tracking]|r " .. displayName)
+			else
+				nameText:SetText(displayName)
+			end
 			nameBtn:SetScript("OnEnter", function(self)
 				nameText:SetTextColor(0, 1, 1)
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 				GameTooltip:AddLine(enchantName)
+				if isTracked then
+					GameTooltip:AddLine("Tracking only — unlearned enchant", 1, 0.5, 0)
+					GameTooltip:AddLine("Will not auto-invite or whisper", 1, 0.5, 0)
+				end
 				GameTooltip:AddLine("Phrases: " .. table.concat(data.phrases, ", "), 0.5, 1, 0.5, true)
 				GameTooltip:AddLine("Click to edit nickname", 0.5, 0.5, 0.5)
 				GameTooltip:Show()
 			end)
 			nameBtn:SetScript("OnLeave", function()
-				nameText:SetTextColor(1, 0.82, 0)
+				nameText:SetTextColor(isTracked and 0.5 or 1, isTracked and 0.5 or 0.82, isTracked and 0.5 or 0)
 				GameTooltip:Hide()
 			end)
-			nameText:SetTextColor(1, 0.82, 0)
+			nameText:SetTextColor(isTracked and 0.5 or 1, isTracked and 0.5 or 0.82, isTracked and 0.5 or 0)
 
 			-- Nickname display/edit (inline after name)
 			local nickLabel = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")

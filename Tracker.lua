@@ -34,6 +34,25 @@ local lastSnapshotItemsGiven = {}     -- items from player in current trade wind
 -- Keyed by player name -> { received = { {name, count}, ... }, given = { {name, count}, ... } }
 local pendingMats = {}
 
+-- Equip location -> enchant slot prefix mapping (for cast button highlighting)
+local EQUIP_TO_ENCHANT_SLOT = {
+    INVTYPE_WEAPON = "Weapon",
+    INVTYPE_WEAPONMAINHAND = "Weapon",
+    INVTYPE_WEAPONOFFHAND = "Weapon",
+    INVTYPE_2HWEAPON = "Weapon",  -- treat 2H same as Weapon
+    INVTYPE_RANGED = "Weapon",
+    INVTYPE_CHEST = "Chest",
+    INVTYPE_ROBE = "Chest",
+    INVTYPE_WRIST = "Bracer",
+    INVTYPE_HAND = "Gloves",
+    INVTYPE_FEET = "Boots",
+    INVTYPE_CLOAK = "Cloak",
+    INVTYPE_SHIELD = "Shield",
+    INVTYPE_HOLDABLE = "Shield",   -- off-hand items, close enough
+    INVTYPE_FINGER = "Ring",
+}
+local currentTradeSlots = {}  -- set of enchant slot prefixes in current trade
+
 -- Format copper amount to gold string
 local function FormatMoney(copper)
     if not copper or copper == 0 then return "0g" end
@@ -59,6 +78,28 @@ local function SnapshotTradeMoney()
             lastSnapshotTip = money
             Debug("Tip snapshot: " .. FormatMoney(money))
         end
+    end
+end
+
+-- Scan trade window items for equip slots (cast button highlighting)
+local function ScanTradeItemSlots()
+    wipe(currentTradeSlots)
+    if not GetTradeTargetItemLink then return end
+    for slot = 1, 7 do
+        local link = GetTradeTargetItemLink(slot)
+        if link then
+            local _, _, _, _, _, _, _, _, equipLoc = GetItemInfo(link)
+            if equipLoc and equipLoc ~= "" then
+                local enchantSlot = EQUIP_TO_ENCHANT_SLOT[equipLoc]
+                if enchantSlot then
+                    currentTradeSlots[enchantSlot] = true
+                end
+            end
+        end
+    end
+    -- Notify work order panel to refresh highlights
+    if EnchantBro.RefreshWorkOrderPanel then
+        EnchantBro.RefreshWorkOrderPanel()
     end
 end
 
@@ -278,6 +319,7 @@ tracker:SetScript("OnEvent", function(self, event, ...)
         tradeRecorded = false
         wipe(lastSnapshotItemsReceived)
         wipe(lastSnapshotItemsGiven)
+        wipe(currentTradeSlots)
         -- Don't clear tradeEnchants or pendingMats — they accumulate across trades
         Debug("Trade opened with: " .. (currentTradeTarget or "unknown"))
 
@@ -302,6 +344,7 @@ tracker:SetScript("OnEvent", function(self, event, ...)
         -- Snapshot while trade window is open and APIs are reliable
         SnapshotTradeItems()
         SnapshotTradeMoney()
+        ScanTradeItemSlots()
 
     elseif event == "TRADE_ACCEPT_UPDATE" then
         -- Don't re-snapshot here — trade window may be closing
@@ -370,6 +413,11 @@ end
 -- Expose live tip snapshot for Thank feature
 function EnchantBro.GetLiveTip()
     return lastSnapshotTip or 0
+end
+
+-- Expose current trade item slots for cast button highlighting
+function EnchantBro.GetTradeSlots()
+    return currentTradeSlots
 end
 
 -- Manual completion: /eb done [tip in gold]

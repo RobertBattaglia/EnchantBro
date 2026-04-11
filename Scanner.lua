@@ -43,15 +43,21 @@ local function AddEnchant(skillName, scanned, newCount)
     if not EnchantBroDB.enchants[skillName] then
         EnchantBroDB.enchants[skillName] = {
             enabled = true,
+            learned = true,
             nickname = nil,
             phrases = GetDefaultPhrases(skillName),
         }
         newCount = newCount + 1
     else
-        -- Backfill phrases if empty
         local data = EnchantBroDB.enchants[skillName]
+        -- Backfill phrases if empty
         if not data.phrases or #data.phrases == 0 then
             data.phrases = GetDefaultPhrases(skillName)
+        end
+        -- Promote tracked enchant to learned if we now have it
+        if data.learned == false then
+            data.learned = true
+            Print("Promoted to learned: " .. skillName)
         end
     end
     return scanned + 1, newCount
@@ -185,6 +191,47 @@ function EnchantBro.MigrateData()
     end
     if migrated > 0 then
         Debug("Migrated " .. migrated .. " enchants to unified phrases format")
+    end
+end
+
+-- Migrate: ensure all existing enchants have the learned flag
+function EnchantBro.MigrateLearnedFlag()
+    if not EnchantBroDB or not EnchantBroDB.enchants then return end
+    local count = 0
+    for _, data in pairs(EnchantBroDB.enchants) do
+        if data.learned == nil then
+            data.learned = true
+            count = count + 1
+        end
+    end
+    if count > 0 then
+        Debug("Backfilled learned=true on " .. count .. " enchants")
+    end
+end
+
+-- Add a tracked (unlearned) enchant for popularity monitoring
+function EnchantBro.AddTrackedEnchant(name)
+    if not name or name == "" then return end
+    if EnchantBroDB.enchants[name] then
+        Print("'" .. name .. "' already exists.")
+        return
+    end
+
+    -- Remove from removedEnchants if it was there
+    if EnchantBroDB.removedEnchants then
+        EnchantBroDB.removedEnchants[name] = nil
+    end
+
+    EnchantBroDB.enchants[name] = {
+        enabled = true,
+        learned = false,
+        nickname = nil,
+        phrases = GetDefaultPhrases(name),
+    }
+    Print("Tracking: " .. name .. " (unlearned)")
+
+    if EnchantBro.RebuildMatchCache then
+        EnchantBro.RebuildMatchCache()
     end
 end
 
