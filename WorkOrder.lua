@@ -497,46 +497,50 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
 
         previousMembers = currentMembers
 
-        -- If group disbanded, reset icon state
-        local numGroup = GetNumGroupMembers() or 0
-        if numGroup <= 1 then
-            -- Clear all remaining raid icons
-            if not InCombatLockdown() then
-                for i = 1, (IsInRaid() and numGroup or math.max(0, numGroup - 1)) do
-                    local unit = (IsInRaid() and "raid" or "party") .. i
-                    if UnitExists(unit) then SetRaidTarget(unit, 0) end
-                end
-                SetRaidTarget("player", 0)
-                if UnitExists("pet") then SetRaidTarget("pet", 0) end
-            end
-            wipe(iconAssignments)
-            playerIconSet = false
-        else
-            if someoneLeft then
-                -- Clear all icons and reassign so departed player's icon is removed
-                C_Timer.After(0.3, function()
-                    if InCombatLockdown() then return end
-                    local prefix = IsInRaid() and "raid" or "party"
-                    local count = IsInRaid() and (GetNumGroupMembers() or 0) or math.max(0, (GetNumGroupMembers() or 0) - 1)
-                    for i = 1, count do
-                        local unit = prefix .. i
+        -- Icon management only when master is enabled
+        if EnchantBroDB.enabled then
+            -- If group disbanded, reset icon state
+            local numGroup = GetNumGroupMembers() or 0
+            if numGroup <= 1 then
+                -- Clear all remaining raid icons
+                if not InCombatLockdown() then
+                    for i = 1, (IsInRaid() and numGroup or math.max(0, numGroup - 1)) do
+                        local unit = (IsInRaid() and "raid" or "party") .. i
                         if UnitExists(unit) then SetRaidTarget(unit, 0) end
                     end
                     SetRaidTarget("player", 0)
                     if UnitExists("pet") then SetRaidTarget("pet", 0) end
-                    wipe(iconAssignments)
-                    playerIconSet = false
-                    C_Timer.After(0.2, RefreshAllIcons)
-                end)
+                end
+                wipe(iconAssignments)
+                playerIconSet = false
             else
-                -- Assign raid target icons (slightly deferred so units are fully available)
-                C_Timer.After(0.5, RefreshAllIcons)
+                if someoneLeft then
+                    -- Clear all icons and reassign so departed player's icon is removed
+                    C_Timer.After(0.3, function()
+                        if InCombatLockdown() then return end
+                        local prefix = IsInRaid() and "raid" or "party"
+                        local count = IsInRaid() and (GetNumGroupMembers() or 0) or math.max(0, (GetNumGroupMembers() or 0) - 1)
+                        for i = 1, count do
+                            local unit = prefix .. i
+                            if UnitExists(unit) then SetRaidTarget(unit, 0) end
+                        end
+                        SetRaidTarget("player", 0)
+                        if UnitExists("pet") then SetRaidTarget("pet", 0) end
+                        wipe(iconAssignments)
+                        playerIconSet = false
+                        C_Timer.After(0.2, RefreshAllIcons)
+                    end)
+                else
+                    -- Assign raid target icons (slightly deferred so units are fully available)
+                    C_Timer.After(0.5, RefreshAllIcons)
+                end
             end
         end
         return
     end
 
     if event == "UNIT_PET" then
+        if not EnchantBroDB.enabled then return end
         local unit = ...
         if unit == "player" and UnitExists("pet") then
             C_Timer.After(0.5, function()
