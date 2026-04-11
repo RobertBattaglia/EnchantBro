@@ -103,6 +103,10 @@ local ENCHANT_SPELL_IDS = {
     ["Enchant Ring - Healing Power"]        = 27926,
     ["Enchant Ring - Stats"]                = 27927,
     ["Enchant Ring - Striking"]             = 27920,
+    -- Vanilla
+    ["Enchant Weapon - Crusader"]           = 20034,
+    ["Enchant Weapon - Fiery Weapon"]       = 13898,
+    ["Enchant Boots - Minor Speed"]         = 13890,
 }
 
 -- Get a clickable enchant link (yellow, like tradeskill window links)

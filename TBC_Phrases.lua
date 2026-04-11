@@ -81,4 +81,9 @@ EnchantBro.DEFAULT_PHRASES = {
     ["Enchant Ring - Healing Power"] = { "20 heal ring", "ring heal", "heal ring" },
     ["Enchant Ring - Stats"] = { "4 stats ring", "ring stats", "stats ring" },
     ["Enchant Ring - Striking"] = { "2 dmg ring", "striking ring" },
+
+    -- VANILLA
+    ["Enchant Weapon - Crusader"] = { "crusader", "crusader weap", "wep crusader" },
+    ["Enchant Weapon - Fiery Weapon"] = { "fiery", "fiery weap", "fiery weapon" },
+    ["Enchant Boots - Minor Speed"] = { "minor speed", "minor run speed", "run speed boots", "speed boots", "speed to boots" },
 }
