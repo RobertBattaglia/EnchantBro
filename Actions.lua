@@ -101,13 +101,13 @@ local THANK_TIERS = {
       emote = "THANK",
       whispers = { "ty", "thanks" },
     },
-    { maxCopper = 50000,  -- 1-5g
+    { maxCopper = 49999,  -- 1-5g
       emote = "THANK",
-      whispers = { "tyty", "ty!", "thanks!" },
+      whispers = { "tyty", "thanks" },
     },
     { maxCopper = 100000, -- 5-10g
       emote = "BOW",
-      whispers = { "tyty!", "thanks a lot!", "much appreciated!" },
+      whispers = { "tyty!", "thanks!", "much appreciated!" },
     },
     { maxCopper = 200000, -- 10-20g
       emote = "CHEER",
@@ -171,14 +171,18 @@ function EnchantBro.ThankCustomer(customerName)
     -- Emote first (needs party unit for targeting)
     local unit = FindPartyUnit(name)
     if unit then
-        DoEmote(tier.emote, unit)
+        C_Timer.After(3.75, function()
+	    DoEmote(tier.emote)
+        end)
     else
-        DoEmote(tier.emote)
+        C_Timer.After(3.75, function()
+	    DoEmote(tier.emote)
+        end)
     end
 
     -- Whisper after 750ms delay
     local whisper = tier.whispers[math.random(#tier.whispers)]
-    C_Timer.After(0.75, function()
+    C_Timer.After(3, function()
         SendChatMessage(whisper, "WHISPER", nil, name)
         Print("|cff00ff00Thanked|r " .. name .. ": " .. whisper)
     end)
