@@ -25,6 +25,7 @@ end
 
 -- State
 local currentTradeTarget = nil
+local lastTradeTarget = nil     -- persists after trade close for re-trade detection
 local tradeEnchants = {}        -- list of enchant names cast during this trade
 local lastSnapshotTip = 0       -- snapshot of target's gold, updated live during trade
 local tradeRecorded = false     -- prevent double-recording from multiple events
@@ -328,13 +329,22 @@ tracker:RegisterEvent("UI_INFO_MESSAGE")
 
 tracker:SetScript("OnEvent", function(self, event, ...)
     if event == "TRADE_SHOW" then
-        currentTradeTarget = UnitName("NPC") or UnitName("target")
+        local newTarget = UnitName("NPC") or UnitName("target")
+        -- Clear stale enchants if the customer changed (prevents bleed-through)
+        -- but preserve across re-trades with the same customer (multi-enchant orders)
+        -- Compare against lastTradeTarget since currentTradeTarget is nil'd on close
+        if newTarget ~= lastTradeTarget then
+            wipe(tradeEnchants)
+            Debug("New customer — cleared stale tradeEnchants")
+        end
+        currentTradeTarget = newTarget
+        lastTradeTarget = newTarget
         lastSnapshotTip = 0
         tradeRecorded = false
         wipe(lastSnapshotItemsReceived)
         wipe(lastSnapshotItemsGiven)
         wipe(currentTradeSlots)
-        -- Don't clear tradeEnchants or pendingMats — they accumulate across trades
+        -- pendingMats still accumulate across trades (same customer re-trading mats)
         Debug("Trade opened with: " .. (currentTradeTarget or "unknown"))
 
         -- Auto-open work order panel for this customer
