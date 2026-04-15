@@ -235,4 +235,35 @@ function EnchantBro.AddTrackedEnchant(name)
     end
 end
 
+-- Deduplicate phrases that are identical after synonym normalization
+function EnchantBro.DeduplicatePhrases()
+    if not EnchantBroDB or not EnchantBroDB.enchants then return end
+    local normalize = EnchantBro.NormalizeText
+    if not normalize then return end
+
+    local totalRemoved = 0
+    for enchantName, data in pairs(EnchantBroDB.enchants) do
+        if data.phrases and #data.phrases > 1 then
+            local seen = {}
+            local unique = {}
+            for _, phrase in ipairs(data.phrases) do
+                local normalized = normalize(phrase:lower():trim())
+                if not seen[normalized] then
+                    seen[normalized] = true
+                    unique[#unique + 1] = phrase
+                else
+                    totalRemoved = totalRemoved + 1
+                end
+            end
+            if #unique < #data.phrases then
+                data.phrases = unique
+            end
+        end
+    end
+    if totalRemoved > 0 then
+        Debug("Removed " .. totalRemoved .. " duplicate phrases after synonym normalization")
+        Print("Cleaned " .. totalRemoved .. " duplicate phrases (synonym normalization).")
+    end
+end
+
 -- No auto-scan. Use /eb scan or the Scan button in the GUI.

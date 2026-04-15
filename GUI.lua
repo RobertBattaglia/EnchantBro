@@ -804,6 +804,74 @@ local function BuildSettingsTab(container)
 	end)
 	yPos = yPos - 20
 
+	-- === SYNONYM GROUPS ===
+	yPos = yPos - 10
+	local synHeader = sc:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	synHeader:SetPoint("TOPLEFT", 5, yPos)
+	synHeader:SetText("|cffffcc00Word Synonyms|r  |cff888888(first word = canonical, rest = aliases)|r")
+	yPos = yPos - 16
+
+	local synHint = sc:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	synHint:SetPoint("TOPLEFT", 5, yPos)
+	synHint:SetText("|cff888888One group per line. Words separated by commas. Press Enter to save.|r")
+	yPos = yPos - 16
+
+	local synBox = CreateFrame("EditBox", nil, sc, "InputBoxTemplate")
+	synBox:SetSize(500, 200)
+	synBox:SetPoint("TOPLEFT", 10, yPos)
+	synBox:SetAutoFocus(false)
+	synBox:SetMaxLetters(2000)
+	synBox:SetMultiLine(true)
+	synBox:SetFontObject("GameFontHighlightSmall")
+
+	-- Background for the multi-line box
+	local synBg = synBox:CreateTexture(nil, "BACKGROUND")
+	synBg:SetAllPoints()
+	synBg:SetColorTexture(0, 0, 0, 0.3)
+
+	-- Serialize synonym groups to editable text
+	local function SynGroupsToText()
+		local lines = {}
+		for _, group in ipairs(EnchantBroDB.synonymGroups or {}) do
+			lines[#lines + 1] = table.concat(group, ", ")
+		end
+		return table.concat(lines, "\n")
+	end
+
+	-- Parse edited text back to synonym groups
+	local function TextToSynGroups(text)
+		local groups = {}
+		for line in text:gmatch("[^\n]+") do
+			local words = {}
+			for word in line:gmatch("[^,]+") do
+				word = word:lower():match("^%s*(.-)%s*$")
+				if word ~= "" then
+					words[#words + 1] = word
+				end
+			end
+			if #words >= 2 then
+				groups[#groups + 1] = words
+			end
+		end
+		return groups
+	end
+
+	synBox:SetText(SynGroupsToText())
+
+	local synSaveBtn = CreateButton(sc, "Save Synonyms", 100, 20, function()
+		EnchantBroDB.synonymGroups = TextToSynGroups(synBox:GetText())
+		synBox:ClearFocus()
+		if EnchantBro.DeduplicatePhrases then
+			EnchantBro.DeduplicatePhrases()
+		end
+		if EnchantBro.RebuildMatchCache then
+			EnchantBro.RebuildMatchCache()
+		end
+		Print("Synonyms updated (" .. #EnchantBroDB.synonymGroups .. " groups).")
+	end)
+	synSaveBtn:SetPoint("TOPLEFT", 10, yPos - 205)
+	yPos = yPos - 230
+
 	-- Set scroll content height
 	sc:SetHeight(math.abs(yPos) + 10)
 
@@ -827,6 +895,7 @@ local function BuildSettingsTab(container)
 		genRespBox:SetText(EnchantBroDB.genericResponse or "")
 		whisperToggle:SetChecked(EnchantBroDB.whisperInviteEnabled)
 		whisperPhrasesBox:SetText(table.concat(EnchantBroDB.whisperInvitePhrases or {}, ", "))
+		synBox:SetText(SynGroupsToText())
 		UpdatePreview()
 	end
 end

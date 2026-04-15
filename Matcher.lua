@@ -26,6 +26,21 @@ local negKeywordListLen = 0
 local genericPhraseList = {}    -- array of generic enchanter request phrases
 local genericPhraseListLen = 0
 local whisperPhraseSet = {}     -- hash set of whisper invite triggers
+local synonymLookup = {}        -- word -> canonical word (built from synonymGroups)
+
+-- Normalize text by replacing synonym words with their canonical form
+-- Word-boundary-aware: only replaces whole words
+local function NormalizeText(text)
+    if not text or not next(synonymLookup) then return text end
+    local result = {}
+    for word in strgmatch(text, "%S+") do
+        result[#result + 1] = synonymLookup[word] or word
+    end
+    return table.concat(result, " ")
+end
+
+-- Expose for use by other modules
+EnchantBro.NormalizeText = NormalizeText
 
 -- Fuzzy matching: configurable min length and max edit distance
 local strsub = string.sub
@@ -152,6 +167,19 @@ function EnchantBro.RebuildMatchCache()
 
     if not EnchantBroDB then return end
 
+    -- Build synonym lookup table from synonym groups
+    synonymLookup = {}
+    if EnchantBroDB.synonymGroups then
+        for _, group in ipairs(EnchantBroDB.synonymGroups) do
+            if #group >= 2 then
+                local canonical = strlower(group[1])
+                for i = 2, #group do
+                    synonymLookup[strlower(group[i])] = canonical
+                end
+            end
+        end
+    end
+
     -- These are independent of having enchants configured
     -- and must always be initialized (whisper invite, generic phrases, etc.)
 
@@ -190,24 +218,35 @@ function EnchantBro.RebuildMatchCache()
         return
     end
 
+    local normalizedDedup = {}  -- track normalized keywords per enchant to avoid duplicates
     for enchantName, data in pairs(EnchantBroDB.enchants) do
         if data.enabled then
             local learned = data.learned ~= false  -- default true for backward compat
+            local dedupKey = enchantName
+            normalizedDedup[dedupKey] = {}
             -- Always match the full enchant name (handles linked enchants)
+            -- NOT normalized: must match exact link text
+            local fullKey = strlower(enchantName)
+            normalizedDedup[dedupKey][fullKey] = true
             matchCache[#matchCache + 1] = {
-                keyword = strlower(enchantName),
+                keyword = fullKey,
                 enchantName = enchantName,
                 len = #enchantName,
                 learned = learned,
             }
             if data.phrases then
                 for _, phrase in ipairs(data.phrases) do
-                    matchCache[#matchCache + 1] = {
-                        keyword = strlower(phrase),
-                        enchantName = enchantName,
-                        len = #phrase,
-                        learned = learned,
-                    }
+                    -- Normalize phrase through synonyms
+                    local normalized = NormalizeText(strlower(phrase))
+                    if not normalizedDedup[dedupKey][normalized] then
+                        normalizedDedup[dedupKey][normalized] = true
+                        matchCache[#matchCache + 1] = {
+                            keyword = normalized,
+                            enchantName = enchantName,
+                            len = #normalized,
+                            learned = learned,
+                        }
+                    end
                 end
             end
         end
@@ -271,9 +310,12 @@ function EnchantBro.MatchMessage(msgLower, rawMessage)
     local isGeneric = false
     local genericKeyword = nil
 
+    -- Normalize message through synonyms (e.g., "wep" -> "weapon")
+    local msgNorm = NormalizeText(msgLower)
+
     -- Pre-filter: check if ANY word in the message exists in ANY phrase (exact or fuzzy)
     local mayMatch = false
-    for word in strgmatch(msgLower, "%S+") do
+    for word in strgmatch(msgNorm, "%S+") do
         if phraseWordSet[word] then
             mayMatch = true
             break
@@ -291,10 +333,10 @@ function EnchantBro.MatchMessage(msgLower, rawMessage)
     end
 
     if mayMatch then
-        -- Determine if we need to strip links
-        local searchMsg = msgLower
+        -- Determine if we need to strip links, then normalize
+        local searchMsg = msgNorm
         if rawMessage and strfind(rawMessage, "|c", 1, true) then
-            searchMsg = strlower(strgsub(rawMessage, LINK_PATTERN, "%1"))
+            searchMsg = NormalizeText(strlower(strgsub(rawMessage, LINK_PATTERN, "%1")))
         end
 
         -- Full substring matching, collect ALL matches deduped by enchantName
@@ -320,9 +362,9 @@ function EnchantBro.MatchMessage(msgLower, rawMessage)
 
     -- If no specific enchant matched, check for generic enchanter requests
     if #matches == 0 and EnchantBroDB and EnchantBroDB.genericEnabled then
-        local cleanMsg = msgLower
+        local cleanMsg = msgNorm
         if rawMessage and strfind(rawMessage, "|c", 1, true) then
-            cleanMsg = strlower(strgsub(rawMessage, LINK_PATTERN, "%1"))
+            cleanMsg = NormalizeText(strlower(strgsub(rawMessage, LINK_PATTERN, "%1")))
         end
         cleanMsg = strgsub(cleanMsg, "[%p%s]+", " "):trim()
         for i = 1, genericPhraseListLen do

@@ -2,7 +2,7 @@
 local addonName = "EnchantBro"
 
 EnchantBro = {}
-EnchantBro.version = "1.2.4"
+EnchantBro.version = "1.3.0"
 EnchantBro.MAX_COMPLETIONS = 5000
 
 -- Defaults
@@ -62,6 +62,28 @@ local DEFAULTS = {
     scanYell = false,
     -- Auto-mark party members with raid icons
     autoMark = true,
+    -- Synonym groups: first word is canonical, rest are aliases
+    -- Phrases and messages are normalized to canonical form before matching
+    synonymGroups = {
+        -- Slot synonyms
+        { "weapon", "weap", "wep" },
+        { "bracer", "bracers", "wrist", "wrists" },
+        { "boots", "boot", "feet" },
+        { "gloves", "glove" },
+        { "cloak", "cape" },
+        { "chest", "chestpiece" },
+        { "shield", "shld" },
+        -- Stat synonyms
+        { "stamina", "stam" },
+        { "intellect", "int" },
+        { "agility", "agi" },
+        { "strength", "str" },
+        { "spellpower", "sp" },
+        { "healing", "heal" },
+        { "resilience", "resil" },
+        { "defense", "def" },
+        { "spirit", "spi" },
+    },
 }
 
 local function Debug(msg)
@@ -234,9 +256,17 @@ frame:SetScript("OnEvent", function(self, event, ...)
             EnchantBroDB.tipsByEnchantBackfilled = true
             Debug("Rebuilt tipsByEnchant from " .. #EnchantBroDB.completions .. " completions")
         end
-        -- Build match cache from saved enchants
+        -- Build match cache (also builds synonym lookup, needed for dedup)
         if EnchantBro.RebuildMatchCache then
             EnchantBro.RebuildMatchCache()
+        end
+        -- Deduplicate phrases that became identical after synonym normalization
+        if EnchantBro.DeduplicatePhrases then
+            EnchantBro.DeduplicatePhrases()
+            -- Rebuild again with clean phrases
+            if EnchantBro.RebuildMatchCache then
+                EnchantBro.RebuildMatchCache()
+            end
         end
         -- Register for trade chat after login
         if EnchantBro.RegisterChatEvents then
