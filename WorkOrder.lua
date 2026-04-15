@@ -892,7 +892,7 @@ local function CreatePanel()
     -- Scroll area for enchant rows
     local scrollFrame = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", panel, "TOPLEFT", 12, -80)
-    scrollFrame:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -30, 90)
+    scrollFrame:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -30, 107)
 
     local scrollContent = CreateFrame("Frame", nil, scrollFrame)
     scrollContent:SetSize(225, 1)
@@ -901,7 +901,7 @@ local function CreatePanel()
 
     -- Material summary area
     local matHeader = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    matHeader:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 12, 65)
+    matHeader:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 12, 82)
     matHeader:SetText("|cffffcc00Materials Needed:|r")
     panel.matHeader = matHeader
 
