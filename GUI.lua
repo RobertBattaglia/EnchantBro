@@ -1927,7 +1927,7 @@ function EnchantBro.ShowTipEditPopup(index)
 
 	if not tipPopup then
 		local f = CreateFrame("Frame", "EnchantBroTipPopup", UIParent, "BasicFrameTemplateWithInset")
-		f:SetSize(320, 170)
+		f:SetSize(280, 130)
 		f:SetPoint("CENTER")
 		f:SetMovable(true)
 		f:EnableMouse(true)
@@ -1937,33 +1937,21 @@ function EnchantBro.ShowTipEditPopup(index)
 		f:SetFrameStrata("FULLSCREEN_DIALOG")
 		table.insert(UISpecialFrames, "EnchantBroTipPopup")
 
-		f.TitleText:SetText("|cff00ccffEdit Completion|r")
+		f.TitleText:SetText("|cff00ccffEdit Tip|r")
 
 		f.info = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		f.info:SetPoint("TOPLEFT", 15, -30)
-		f.info:SetWidth(290)
+		f.info:SetWidth(250)
 		f.info:SetJustifyH("LEFT")
 
-		-- Enchant name edit
-		local enchantLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		enchantLabel:SetPoint("TOPLEFT", 15, -55)
-		enchantLabel:SetText("Enchant:")
-
-		f.enchantBox = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-		f.enchantBox:SetSize(200, 20)
-		f.enchantBox:SetPoint("LEFT", enchantLabel, "RIGHT", 10, 0)
-		f.enchantBox:SetAutoFocus(false)
-		f.enchantBox:SetMaxLetters(100)
-
-		-- Tip edit
-		local tipLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		tipLabel:SetPoint("TOPLEFT", 15, -82)
-		tipLabel:SetText("Tip (gold):")
+		local label = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		label:SetPoint("TOPLEFT", 15, -62)
+		label:SetText("Tip (gold):")
 
 		f.editBox = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
 		f.editBox:SetSize(100, 20)
-		f.editBox:SetPoint("LEFT", tipLabel, "RIGHT", 10, 0)
-		f.editBox:SetAutoFocus(false)
+		f.editBox:SetPoint("LEFT", label, "RIGHT", 10, 0)
+		f.editBox:SetAutoFocus(true)
 		f.editBox:SetMaxLetters(10)
 		f.editBox:SetNumeric(false)
 
@@ -1980,15 +1968,11 @@ function EnchantBro.ShowTipEditPopup(index)
 		cancelBtn:SetPoint("RIGHT", saveBtn, "LEFT", -5, 0)
 
 		f.editBox:SetScript("OnEnterPressed", function()
-			if f.onSave then f.onSave() end
+			if f.onSave then
+				f.onSave()
+			end
 		end)
 		f.editBox:SetScript("OnEscapePressed", function()
-			f:Hide()
-		end)
-		f.enchantBox:SetScript("OnEnterPressed", function()
-			if f.onSave then f.onSave() end
-		end)
-		f.enchantBox:SetScript("OnEscapePressed", function()
 			f:Hide()
 		end)
 
@@ -1999,94 +1983,40 @@ function EnchantBro.ShowTipEditPopup(index)
 	tipPopup.info:SetText(
 		"|cffffcc00"
 			.. (entry.target or "?")
-			.. "|r  "
-			.. date("%m/%d %H:%M", entry.time)
+			.. "|r - "
+			.. displayName
+			.. "\n"
+			.. "Current: "
+			.. FormatMoney(entry.tip or 0)
 	)
-	tipPopup.enchantBox:SetText(entry.enchant or "")
 	tipPopup.editBox:SetText(string.format("%.1f", (entry.tip or 0) / 10000))
-	tipPopup.enchantBox:SetFocus()
-	tipPopup.enchantBox:HighlightText()
+	tipPopup.editBox:HighlightText()
 
 	tipPopup.onSave = function()
-		-- Update enchant name if changed
-		local newEnchant = tipPopup.enchantBox:GetText():trim()
-		if newEnchant ~= "" and newEnchant ~= entry.enchant then
-			local oldEnchant = entry.enchant
-			entry.enchant = newEnchant
-			-- Rebuild the enchants array from the display name
-			local newNames = {}
-			for part in newEnchant:gmatch("[^+]+") do
-				newNames[#newNames + 1] = part:trim()
-			end
-			-- Try to resolve short names back to full enchant names
-			if EnchantBroDB.enchants then
-				for i, short in ipairs(newNames) do
-					for fullName in pairs(EnchantBroDB.enchants) do
-						local fullShort = fullName:match("^.-%-%s*(.+)$") or fullName
-						if fullShort == short then
-							newNames[i] = fullName
-							break
-						end
-					end
-				end
-			end
-			entry.enchants = newNames
-			entry.count = #newNames
-			-- Update tipsByEnchant aggregates: remove old, add new
-			if EnchantBroDB.tipsByEnchant then
-				local tipPer = (entry.tip or 0) / math.max(1, #(entry.enchants or {}))
-				-- Remove from old enchant aggregates
-				local oldNames = {}
-				for part in oldEnchant:gmatch("[^+]+") do
-					oldNames[#oldNames + 1] = part:trim()
-				end
-				for _, name in ipairs(oldNames) do
-					local agg = EnchantBroDB.tipsByEnchant[name]
-					if agg then
-						agg.total = agg.total - tipPer
-						agg.count = agg.count - 1
-					end
-				end
-				-- Add to new enchant aggregates
-				for _, name in ipairs(newNames) do
-					if not EnchantBroDB.tipsByEnchant[name] then
-						EnchantBroDB.tipsByEnchant[name] = { total = 0, count = 0 }
-					end
-					local agg = EnchantBroDB.tipsByEnchant[name]
-					agg.total = agg.total + tipPer
-					agg.count = agg.count + 1
-				end
-			end
-			EnchantBro.Print("Enchant updated: " .. oldEnchant .. " -> " .. newEnchant)
-		end
-
-		-- Update tip if changed
 		local val = tonumber(tipPopup.editBox:GetText())
 		if val then
 			local oldTip = entry.tip or 0
 			local newTip = math.floor(val * 10000)
-			if newTip ~= oldTip then
-				entry.tip = newTip
-				EnchantBroDB.totalTips = (EnchantBroDB.totalTips or 0) - oldTip + newTip
-				-- Update persistent per-enchant tip aggregates
-				if EnchantBroDB.tipsByEnchant then
-					local names = entry.enchants or { entry.enchant }
-					local oldPer = oldTip / #names
-					local newPer = newTip / #names
-					for _, name in ipairs(names) do
-						local agg = EnchantBroDB.tipsByEnchant[name]
-						if agg then
-							agg.total = agg.total - oldPer + newPer
-						end
+			entry.tip = newTip
+			EnchantBroDB.totalTips = (EnchantBroDB.totalTips or 0) - oldTip + newTip
+			-- Update persistent per-enchant tip aggregates
+			if EnchantBroDB.tipsByEnchant then
+				local names = entry.enchants or { entry.enchant }
+				local oldPer = oldTip / #names
+				local newPer = newTip / #names
+				for _, name in ipairs(names) do
+					local agg = EnchantBroDB.tipsByEnchant[name]
+					if agg then
+						agg.total = agg.total - oldPer + newPer
 					end
 				end
-				-- Update current session if active
-				local session = EnchantBro.GetCurrentSession and EnchantBro.GetCurrentSession()
-				if session then
-					session.tips = session.tips - oldTip + newTip
-				end
-				EnchantBro.Print("Tip updated: " .. FormatMoney(newTip))
 			end
+			-- Update current session if active
+			local session = EnchantBro.GetCurrentSession and EnchantBro.GetCurrentSession()
+			if session then
+				session.tips = session.tips - oldTip + newTip
+			end
+			EnchantBro.Print("Tip updated: " .. FormatMoney(newTip))
 		end
 		tipPopup:Hide()
 		if EnchantBro.RefreshGUI then
