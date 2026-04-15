@@ -135,6 +135,17 @@ local function BuildEnchantsTab(container)
 	end)
 	trackBtn:SetPoint("LEFT", addBtn, "RIGHT", 2, 0)
 
+	local dedupBtn = CreateButton(container, "Dedup Phrases", 95, 22, function()
+		if EnchantBro.DeduplicatePhrases then
+			EnchantBro.DeduplicatePhrases()
+			if EnchantBro.RebuildMatchCache then
+				EnchantBro.RebuildMatchCache()
+			end
+			EnchantBro.RefreshGUI()
+		end
+	end)
+	dedupBtn:SetPoint("LEFT", trackBtn, "RIGHT", 8, 0)
+
 	-- Filter row
 	local searchLabel = container:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	searchLabel:SetPoint("TOPLEFT", 0, -28)
