@@ -384,6 +384,68 @@ function EnchantBro.SetSelectedCustomer(player)
     end
 end
 
+-- ============================================================================
+-- Link Enchants: whisper clickable enchant links to a customer
+-- ============================================================================
+
+-- Phrases from work-order customers that trigger auto-linking
+local LINK_REQUEST_PATTERNS = {
+    "^links?$", "^links? pls", "^links? please", "link mats", "can you link",
+    "link the enchant", "link enchant"
+}
+
+-- Whisper all uncompleted enchant links for a customer's work order
+function EnchantBro.LinkEnchantsToCustomer(customerName)
+    if not customerName then return end
+    local wo = workOrders[customerName]
+    if not wo then
+        Print("No work order for " .. customerName)
+        return
+    end
+
+    local links = {}
+    for _, e in ipairs(wo.enchants) do
+        if not e.completed then
+            links[#links + 1] = GetEnchantLink(e.name)
+        end
+    end
+
+    if #links == 0 then
+        Print("No uncompleted enchants to link for " .. customerName)
+        return
+    end
+
+    local name = customerName:match("^([^-]+)") or customerName
+
+    -- Split into messages respecting ~255 char limit
+    local MAX_LEN = 240
+    local current = ""
+    for _, link in ipairs(links) do
+        local sep = current == "" and "" or " "
+        if #current + #sep + #link > MAX_LEN then
+            SendChatMessage(current, "WHISPER", nil, name)
+            current = link
+        else
+            current = current .. sep .. link
+        end
+    end
+    if current ~= "" then
+        SendChatMessage(current, "WHISPER", nil, name)
+    end
+
+    Print("|cff00ff00Linked|r " .. #links .. " enchant(s) to " .. name)
+end
+
+-- Check if a message is a link request
+local function IsLinkRequest(msgLower)
+    for _, pattern in ipairs(LINK_REQUEST_PATTERNS) do
+        if msgLower:find(pattern) then
+            return true
+        end
+    end
+    return false
+end
+
 -- Mark that a trade window has been opened for this customer (enables Thank button)
 function EnchantBro.MarkTradeOpened(player)
     local wo = workOrders[player]
@@ -586,6 +648,25 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         if not workOrders[senderBase] then return end
 
         local msgLower = message:lower()
+
+        -- Auto-link enchants when customer asks for links
+        if IsLinkRequest(msgLower) then
+            local wo = workOrders[senderBase]
+            local hasUncompleted = false
+            if wo then
+                for _, e in ipairs(wo.enchants) do
+                    if not e.completed then hasUncompleted = true break end
+                end
+            end
+            if hasUncompleted then
+                local name = senderBase
+                C_Timer.After(1.0 + math.random() * 1.5, function()
+                    EnchantBro.LinkEnchantsToCustomer(name)
+                end)
+                return
+            end
+        end
+
         local matches = EnchantBro.MatchMessage(msgLower, message)
 
         -- Skip indicator checks — customer is already in party, context is established
@@ -1071,6 +1152,15 @@ local function CreatePanel()
     thankBtn:Hide()
     panel.thankBtn = thankBtn
 
+    -- Link enchants button: whisper clickable enchant links to the customer
+    local linkBtn = CreatePanelButton(panel, "Link", 40, 18, function()
+        if selectedCustomer then
+            EnchantBro.LinkEnchantsToCustomer(selectedCustomer)
+        end
+    end)
+    linkBtn:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 12, 32)
+    panel.linkBtn = linkBtn
+
     panel:Hide()
     return panel
 end
@@ -1106,6 +1196,7 @@ function EnchantBro.RefreshWorkOrderPanel()
         panel.matHeader:Hide()
         panel.matText:SetText("")
         if panel.thankBtn then panel.thankBtn:Hide() end
+        if panel.linkBtn then panel.linkBtn:Hide() end
         return
     end
 
@@ -1132,6 +1223,19 @@ function EnchantBro.RefreshWorkOrderPanel()
             panel.thankBtn:Show()
         else
             panel.thankBtn:Hide()
+        end
+    end
+
+    -- Show Link button when there are uncompleted enchants
+    if panel.linkBtn then
+        local hasUncompleted = false
+        for _, e in ipairs(wo.enchants) do
+            if not e.completed then hasUncompleted = true break end
+        end
+        if hasUncompleted then
+            panel.linkBtn:Show()
+        else
+            panel.linkBtn:Hide()
         end
     end
 
