@@ -140,6 +140,31 @@ local function IsWithinFuzzyDist(a, b)
     return EditDistance(a, b, maxDist) <= maxDist
 end
 
+-- Fuzzy match for multi-word phrases using pre-split word arrays.
+-- Slides through msgWords checking if a contiguous sequence matches
+-- phraseWords (exact or fuzzy per-word, short words must be exact).
+local function FuzzyPhraseMatch(msgWords, msgWordCount, phraseWords, phraseWordCount)
+    local fuzzyMinLen = GetFuzzyMinLen()
+    for i = 1, msgWordCount - phraseWordCount + 1 do
+        local allMatch = true
+        for j = 1, phraseWordCount do
+            local mw = msgWords[i + j - 1]
+            local pw = phraseWords[j]
+            if mw ~= pw then
+                if strlen(mw) >= fuzzyMinLen and strlen(pw) >= fuzzyMinLen
+                    and IsWithinFuzzyDist(mw, pw) then
+                    -- fuzzy hit
+                else
+                    allMatch = false
+                    break
+                end
+            end
+        end
+        if allMatch then return true end
+    end
+    return false
+end
+
 -- Cached at login
 local myName = nil
 local recentInvites = {}        -- local table, not on EnchantBro global
@@ -256,6 +281,19 @@ function EnchantBro.RebuildMatchCache()
     table.sort(matchCache, function(a, b) return a.len > b.len end)
     matchCacheLen = #matchCache
 
+    -- Pre-split multi-word phrases into word arrays for fuzzy phrase matching
+    for i = 1, matchCacheLen do
+        local entry = matchCache[i]
+        if strfind(entry.keyword, " ", 1, true) then
+            local words = {}
+            for w in strgmatch(entry.keyword, "%S+") do
+                words[#words + 1] = w
+            end
+            entry.words = words
+            entry.wordCount = #words
+        end
+    end
+
     -- Build word pre-filter: set of all unique words across all phrases
     -- If no word from a message appears in this set, skip full phrase iteration
     phraseWordSet = {}
@@ -339,6 +377,14 @@ function EnchantBro.MatchMessage(msgLower, rawMessage)
             searchMsg = NormalizeText(strlower(strgsub(rawMessage, LINK_PATTERN, "%1")))
         end
 
+        -- Split message words once for fuzzy matching reuse
+        local searchWords = {}
+        local searchWordCount = 0
+        for w in strgmatch(searchMsg, "%S+") do
+            searchWordCount = searchWordCount + 1
+            searchWords[searchWordCount] = w
+        end
+
         -- Full substring matching, collect ALL matches deduped by enchantName
         for i = 1, matchCacheLen do
             local entry = matchCache[i]
@@ -346,10 +392,16 @@ function EnchantBro.MatchMessage(msgLower, rawMessage)
                 if strfind(searchMsg, entry.keyword, 1, true) then
                     seen[entry.enchantName] = true
                     matches[#matches + 1] = { enchantName = entry.enchantName, keyword = entry.keyword, learned = entry.learned }
-                elseif strlen(entry.keyword) >= GetFuzzyMinLen() and not strfind(entry.keyword, " ", 1, true) then
-                    -- Fuzzy: single-word keywords only, compare per-word
-                    for word in strgmatch(searchMsg, "%S+") do
-                        if strlen(word) >= GetFuzzyMinLen() and IsWithinFuzzyDist(word, entry.keyword) then
+                elseif entry.words then
+                    -- Multi-word phrase: fuzzy word-by-word sliding window
+                    if FuzzyPhraseMatch(searchWords, searchWordCount, entry.words, entry.wordCount) then
+                        seen[entry.enchantName] = true
+                        matches[#matches + 1] = { enchantName = entry.enchantName, keyword = entry.keyword, learned = entry.learned }
+                    end
+                elseif strlen(entry.keyword) >= GetFuzzyMinLen() then
+                    -- Single-word: fuzzy per-word comparison
+                    for j = 1, searchWordCount do
+                        if strlen(searchWords[j]) >= GetFuzzyMinLen() and IsWithinFuzzyDist(searchWords[j], entry.keyword) then
                             seen[entry.enchantName] = true
                             matches[#matches + 1] = { enchantName = entry.enchantName, keyword = entry.keyword, learned = entry.learned }
                             break
