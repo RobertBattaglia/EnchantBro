@@ -98,7 +98,7 @@ local ENCHANT_SPELL_IDS = {
     ["Enchant Shield - Major Stamina"]      = 34009,
     ["Enchant Shield - Tough Shield"]       = 27946,
     ["Enchant Shield - Resilience"]         = 27947,
-    ["Enchant Shield - Shield Block"]       = 27944,
+    ["Enchant Shield - Shield Block"]       = 27946,
     ["Enchant Ring - Spellpower"]           = 27924,
     ["Enchant Ring - Healing Power"]        = 27926,
     ["Enchant Ring - Stats"]                = 27927,
@@ -274,6 +274,9 @@ function EnchantBro.CreateWorkOrder(player, enchantNames, source)
             created = GetTime(),
         }
         Debug("Work order created for: " .. player)
+        if EnchantBroDB.workOrderSound then
+            PlaySound(SOUNDKIT.AUCTION_WINDOW_OPEN)
+        end
         -- Auto-select first customer
         if not selectedCustomer then
             selectedCustomer = player

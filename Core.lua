@@ -2,7 +2,7 @@
 local addonName = "EnchantBro"
 
 EnchantBro = {}
-EnchantBro.version = "1.3.6"
+EnchantBro.version = "1.3.7"
 EnchantBro.MAX_COMPLETIONS = 5000
 
 -- Defaults
@@ -62,6 +62,8 @@ local DEFAULTS = {
     scanYell = false,
     -- Auto-mark party members with raid icons
     autoMark = true,
+    -- Play a sound when a new work order is created
+    workOrderSound = true,
     -- Synonym groups: first word is canonical, rest are aliases
     -- Phrases and messages are normalized to canonical form before matching
     synonymGroups = {

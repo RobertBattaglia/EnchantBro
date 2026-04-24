@@ -483,6 +483,18 @@ local function BuildSettingsTab(container)
 	)
 	markToggle:SetPoint("TOPLEFT", 5, yPos)
 	markToggle:SetChecked(EnchantBroDB.autoMark)
+
+	-- Work order sound toggle (sibling on the same row)
+	local soundToggle = CreateCheckbox(
+		sc,
+		"Play Sound on New Work Order",
+		"Play the auction window open sound when a new work order is created",
+		function(self, checked)
+			EnchantBroDB.workOrderSound = checked
+		end
+	)
+	soundToggle:SetPoint("TOPLEFT", 260, yPos)
+	soundToggle:SetChecked(EnchantBroDB.workOrderSound)
 	yPos = yPos - 32
 
 	-- Response template
@@ -894,6 +906,7 @@ local function BuildSettingsTab(container)
 			toggle:SetChecked(EnchantBroDB[key])
 		end
 		markToggle:SetChecked(EnchantBroDB.autoMark)
+		soundToggle:SetChecked(EnchantBroDB.workOrderSound)
 		templateBox:SetText(EnchantBroDB.responseTemplate or "")
 		minSlider:SetValue(EnchantBroDB.respondDelayMin or 2.0)
 		maxSlider:SetValue(EnchantBroDB.respondDelayMax or 5.0)
