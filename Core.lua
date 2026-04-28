@@ -2,7 +2,7 @@
 local addonName = "EnchantBro"
 
 EnchantBro = {}
-EnchantBro.version = "1.3.8"
+EnchantBro.version = "1.3.9"
 EnchantBro.MAX_COMPLETIONS = 5000
 
 -- Defaults
@@ -334,12 +334,18 @@ SlashCmdList["ENCHANTBRO"] = function(msg)
         else
             Print("Work order system not loaded.")
         end
+    elseif msg == "export" then
+        if EnchantBro.ShowExport then
+            EnchantBro.ShowExport()
+        else
+            Print("Export module not loaded.")
+        end
     else
         -- Open GUI
         if EnchantBro.ToggleGUI then
             EnchantBro.ToggleGUI()
         else
-            Print("Commands: /eb scan | toggle | invite | respond | minimap | wo | status | debug")
+            Print("Commands: /eb scan | toggle | invite | respond | minimap | wo | export | status | debug")
         end
     end
 end
