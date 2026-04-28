@@ -84,6 +84,14 @@ EnchantBro.ENCHANT_MATERIALS = {
         { name = "Greater Planar Essence", count = 6 },
         { name = "Arcane Dust", count = 6 },
     },
+    ["Enchant Weapon - Crusader"] = {
+        { name = "Large Brilliant Shard", count = 4 },
+        { name = "Righteous Orb", count = 2 },
+    },
+    ["Enchant Weapon - Fiery Weapon"] = {
+        { name = "Small Radiant Shard", count = 4 },
+        { name = "Essence of Fire", count = 1 },
+    },
 
     -- ============ 2H WEAPON ============
     ["Enchant 2H Weapon - Savagery"] = {
@@ -159,6 +167,9 @@ EnchantBro.ENCHANT_MATERIALS = {
     ["Enchant Bracer - Restore Mana Prime"] = {
         { name = "Greater Planar Essence", count = 8 },
     },
+    ["Enchant Bracer - Superior Stamina"] = {
+        { name = "Illusion Dust", count = 15 },
+    },
 
     -- ============ GLOVES ============
     ["Enchant Gloves - Spell Strike"] = {
@@ -224,6 +235,11 @@ EnchantBro.ENCHANT_MATERIALS = {
         { name = "Greater Planar Essence", count = 8 },
         { name = "Arcane Dust", count = 8 },
     },
+    ["Enchant Boots - Minor Speed"] = {
+        { name = "Small Radiant Shard", count = 1 },
+        { name = "Aquamarine", count = 1 },
+        { name = "Lesser Nether Essence", count = 1 },
+    },
 
     -- ============ CLOAK ============
     ["Enchant Cloak - Subtlety"] = {
@@ -255,6 +271,29 @@ EnchantBro.ENCHANT_MATERIALS = {
         { name = "Small Prismatic Shard", count = 3 },
         { name = "Greater Planar Essence", count = 3 },
         { name = "Fel Lotus", count = 2 },
+    },
+    ["Enchant Cloak - Dodge"] = {
+        { name = "Small Prismatic Shard", count = 3 },
+        { name = "Greater Planar Essence", count = 3 },
+        { name = "Primal Earth", count = 8 },
+    },
+    ["Enchant Cloak - Greater Arcane Resistance"] = {
+        { name = "Large Prismatic Shard", count = 4 },
+        { name = "Primal Mana", count = 8 },
+    },
+    ["Enchant Cloak - Greater Fire Resistance"] = {
+        { name = "Small Prismatic Shard", count = 3 },
+        { name = "Greater Planar Essence", count = 3 },
+        { name = "Essence of Fire", count = 4 },
+    },
+    ["Enchant Cloak - Greater Nature Resistance"] = {
+        { name = "Small Prismatic Shard", count = 2 },
+        { name = "Greater Planar Essence", count = 3 },
+        { name = "Living Essence", count = 4 },
+    },
+    ["Enchant Cloak - Greater Shadow Resistance"] = {
+        { name = "Large Prismatic Shard", count = 4 },
+        { name = "Primal Shadow", count = 8 },
     },
 
     -- ============ SHIELD ============
