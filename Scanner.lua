@@ -32,7 +32,35 @@ local function GetDefaultPhrases(skillName)
     return { skillName:lower():trim() }
 end
 
-local function AddEnchant(skillName, scanned, newCount)
+-- Extract spell ID from a Craft recipe link (format: |Henchant:NNNN|h)
+local function ExtractSpellId(link)
+    if not link then return nil end
+    local id = link:match("|Henchant:(%d+)")
+    return id and tonumber(id) or nil
+end
+
+-- Capture per-craft spellId and reagents from the Craft API
+local function CaptureCraftDetails(index)
+    local spellId = nil
+    if GetCraftRecipeLink then
+        spellId = ExtractSpellId(GetCraftRecipeLink(index))
+    end
+
+    local reagents = {}
+    if GetCraftNumReagents and GetCraftReagentInfo then
+        local n = GetCraftNumReagents(index) or 0
+        for j = 1, n do
+            local rname, _, count = GetCraftReagentInfo(index, j)
+            if rname and count then
+                reagents[#reagents + 1] = { name = rname, count = count }
+            end
+        end
+    end
+
+    return spellId, reagents
+end
+
+local function AddEnchant(skillName, scanned, newCount, spellId, reagents)
     if not skillName:find("^Enchant") then
         return scanned, newCount
     end
@@ -46,6 +74,8 @@ local function AddEnchant(skillName, scanned, newCount)
             learned = true,
             nickname = nil,
             phrases = GetDefaultPhrases(skillName),
+            spellId = spellId,
+            reagents = reagents,
         }
         newCount = newCount + 1
     else
@@ -54,6 +84,9 @@ local function AddEnchant(skillName, scanned, newCount)
         if not data.phrases or #data.phrases == 0 then
             data.phrases = GetDefaultPhrases(skillName)
         end
+        -- Always refresh spellId/reagents from the live scan (cheap, keeps data current)
+        if spellId then data.spellId = spellId end
+        if reagents and #reagents > 0 then data.reagents = reagents end
         -- Promote tracked enchant to learned if we now have it
         if data.learned == false then
             data.learned = true
@@ -75,7 +108,8 @@ local function ScanCraftWindow()
     for i = 1, numCrafts do
         local skillName, _, craftType = GetCraftInfo(i)
         if skillName and craftType ~= "header" then
-            scanned, newCount = AddEnchant(skillName, scanned, newCount)
+            local spellId, reagents = CaptureCraftDetails(i)
+            scanned, newCount = AddEnchant(skillName, scanned, newCount, spellId, reagents)
         end
     end
     return scanned, newCount, craftName
@@ -93,7 +127,7 @@ local function ScanTradeSkillWindow()
     for i = 1, numSkills do
         local skillName, skillType = GetTradeSkillInfo(i)
         if skillName and skillType ~= "header" and skillType ~= "subheader" then
-            scanned, newCount = AddEnchant(skillName, scanned, newCount)
+            scanned, newCount = AddEnchant(skillName, scanned, newCount, nil, nil)
         end
     end
     return scanned, newCount, tradeName

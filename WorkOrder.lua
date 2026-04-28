@@ -123,7 +123,8 @@ end
 -- Uses enchant: hyperlink with the spell ID and the known enchant name,
 -- since GetSpellInfo() returns "Enchanting" for all enchant spells in TBC Classic.
 local function GetEnchantLink(enchantName)
-    local spellId = ENCHANT_SPELL_IDS[enchantName]
+    local data = EnchantBroDB and EnchantBroDB.enchants and EnchantBroDB.enchants[enchantName]
+    local spellId = (data and data.spellId) or ENCHANT_SPELL_IDS[enchantName]
     if spellId then
         return "|cffffd000|Henchant:" .. spellId .. "|h[" .. enchantName .. "]|h|r"
     end

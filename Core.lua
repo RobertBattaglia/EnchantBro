@@ -2,7 +2,7 @@
 local addonName = "EnchantBro"
 
 EnchantBro = {}
-EnchantBro.version = "1.3.7"
+EnchantBro.version = "1.3.8"
 EnchantBro.MAX_COMPLETIONS = 5000
 
 -- Defaults
@@ -279,6 +279,18 @@ frame:SetScript("OnEvent", function(self, event, ...)
             EnchantBro.UpdateMinimapIconColor()
         end
         Print("v" .. EnchantBro.version .. " loaded. Type /eb to open config.")
+        -- Nudge if any learned enchant is missing a spellId (added in v1.3.8)
+        if EnchantBroDB.enchants then
+            local missing = 0
+            for _, data in pairs(EnchantBroDB.enchants) do
+                if data.learned and not data.spellId then
+                    missing = missing + 1
+                end
+            end
+            if missing > 0 then
+                Print("|cffffcc00" .. missing .. " enchant(s) missing spell IDs.|r Open your enchanting window and run /eb scan to enable accurate links.")
+            end
+        end
     end
 end)
 
