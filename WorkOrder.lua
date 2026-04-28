@@ -1173,9 +1173,9 @@ local function CreatePanel()
 
     -- Invite button: party-invite the selected customer
     local inviteBtn = CreatePanelButton(panel, "Invite", 50, 18, function()
-        if selectedCustomer and InviteUnit then
-            InviteUnit(selectedCustomer)
-        end
+        if not selectedCustomer then return end
+        local fn = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
+        if fn then fn(selectedCustomer) end
     end)
     inviteBtn:SetPoint("LEFT", linkBtn, "RIGHT", 4, 0)
     panel.inviteBtn = inviteBtn
