@@ -1165,6 +1165,24 @@ local function CreatePanel()
     linkBtn:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 12, 32)
     panel.linkBtn = linkBtn
 
+    -- Invite button: party-invite the selected customer
+    local inviteBtn = CreatePanelButton(panel, "Invite", 50, 18, function()
+        if selectedCustomer and InviteUnit then
+            InviteUnit(selectedCustomer)
+        end
+    end)
+    inviteBtn:SetPoint("LEFT", linkBtn, "RIGHT", 4, 0)
+    panel.inviteBtn = inviteBtn
+
+    -- Whisper button: open chat prefilled with /w to the selected customer
+    local whisperBtn = CreatePanelButton(panel, "Whisper", 60, 18, function()
+        if selectedCustomer and ChatFrame_SendTell then
+            ChatFrame_SendTell(selectedCustomer)
+        end
+    end)
+    whisperBtn:SetPoint("LEFT", inviteBtn, "RIGHT", 4, 0)
+    panel.whisperBtn = whisperBtn
+
     panel:Hide()
     return panel
 end
@@ -1201,6 +1219,8 @@ function EnchantBro.RefreshWorkOrderPanel()
         panel.matText:SetText("")
         if panel.thankBtn then panel.thankBtn:Hide() end
         if panel.linkBtn then panel.linkBtn:Hide() end
+        if panel.inviteBtn then panel.inviteBtn:Hide() end
+        if panel.whisperBtn then panel.whisperBtn:Hide() end
         return
     end
 
@@ -1242,6 +1262,10 @@ function EnchantBro.RefreshWorkOrderPanel()
             panel.linkBtn:Hide()
         end
     end
+
+    -- Invite + Whisper buttons are visible whenever a customer is selected
+    if panel.inviteBtn then panel.inviteBtn:Show() end
+    if panel.whisperBtn then panel.whisperBtn:Show() end
 
     local yOffset = 0
     local poolIdx = 0
