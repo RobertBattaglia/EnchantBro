@@ -1189,6 +1189,15 @@ local function CreatePanel()
     whisperBtn:SetPoint("LEFT", inviteBtn, "RIGHT", 4, 0)
     panel.whisperBtn = whisperBtn
 
+    -- Trade button: initiate trade with the selected customer
+    local tradeBtn = CreatePanelButton(panel, "Trade", 50, 18, function()
+        if not selectedCustomer then return end
+        local unit = FindUnitByName(selectedCustomer)
+        InitiateTrade(unit or selectedCustomer)
+    end)
+    tradeBtn:SetPoint("LEFT", whisperBtn, "RIGHT", 4, 0)
+    panel.tradeBtn = tradeBtn
+
     panel:Hide()
     return panel
 end
@@ -1227,6 +1236,7 @@ function EnchantBro.RefreshWorkOrderPanel()
         if panel.linkBtn then panel.linkBtn:Hide() end
         if panel.inviteBtn then panel.inviteBtn:Hide() end
         if panel.whisperBtn then panel.whisperBtn:Hide() end
+        if panel.tradeBtn then panel.tradeBtn:Hide() end
         return
     end
 
@@ -1272,6 +1282,7 @@ function EnchantBro.RefreshWorkOrderPanel()
     -- Invite + Whisper buttons are visible whenever a customer is selected
     if panel.inviteBtn then panel.inviteBtn:Show() end
     if panel.whisperBtn then panel.whisperBtn:Show() end
+    if panel.tradeBtn then panel.tradeBtn:Show() end
 
     local yOffset = 0
     local poolIdx = 0
