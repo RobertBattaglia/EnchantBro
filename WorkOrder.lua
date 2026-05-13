@@ -657,6 +657,11 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         -- Only scan messages from players who have a work order
         if not workOrders[senderBase] then return end
 
+        -- Heartbeat: track last whisper from this customer (used by stale-WO pruner)
+        if event == "CHAT_MSG_WHISPER" then
+            workOrders[senderBase].lastWhisperFromCustomer = GetTime()
+        end
+
         local msgLower = message:lower()
 
         -- Auto-link enchants when customer asks for links
@@ -704,6 +709,34 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
             -- Auto-respond for unlearned enchants the customer asks about
             if #unlearnedNames > 0 and EnchantBro.RespondUnlearned then
                 EnchantBro.RespondUnlearned(senderBase, unlearnedNames)
+            end
+        end
+    end
+end)
+
+-- ============================================================================
+-- Stale Work Order Pruner
+-- ============================================================================
+-- Drop work orders for customers who never joined our party and never
+-- whispered us back within STALE_TIMEOUT seconds. Manual orders and orders
+-- where a trade has been opened are exempt.
+
+local STALE_TIMEOUT = 60
+local PRUNE_INTERVAL = 15
+
+C_Timer.NewTicker(PRUNE_INTERVAL, function()
+    if not EnchantBroDB or not EnchantBroDB.enabled then return end
+    local now = GetTime()
+    local partyMembers = GetPartyMemberSet()
+    for name, wo in pairs(workOrders) do
+        local exempt = wo.tradeOpened
+            or partyMembers[name]
+            or (wo.enchants[1] and wo.enchants[1].source == "manual")
+        if not exempt then
+            local lastActivity = math.max(wo.created or 0, wo.lastWhisperFromCustomer or 0)
+            if (now - lastActivity) > STALE_TIMEOUT then
+                Print("|cff888888Pruned stale work order:|r " .. name)
+                EnchantBro.RemoveWorkOrder(name)
             end
         end
     end
